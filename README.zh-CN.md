@@ -1,6 +1,6 @@
 # Flyoon MCP
 
-[English](README.md) · [飞云](https://flyoon.io) · [VPS 商家目录](https://github.com/flyoon-io/vps-directory) · [Telegram 频道](https://t.me/FlyoonOfficial)
+[English](README.md) · [飞云](https://flyoon.io) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) · [VPS 商家目录](https://github.com/flyoon-io/vps-directory) · [Telegram 频道](https://t.me/FlyoonOfficial)
 
 让 AI 助手查询 VPS 价格、库存、网络线路和商家信用记录。服务通过标准输入输出（stdio）运行，要求 Node.js 22 或更高版本，只读、零第三方依赖，无需账号或密钥。
 
@@ -17,7 +17,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 
 **[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 或 [Cursor](https://cursor.com/docs/context/mcp)** 将下方配置合并到 Claude Desktop 的 `claude_desktop_config.json`（设置 → 开发者 → 编辑配置）或 Cursor 的 `.cursor/mcp.json`。任选一种配置，保存后重启客户端。
 
-**npm** 包发布后，可用 `npx -y flyoon-mcp` 启动。
+**npm** 直接使用 `npx -y flyoon-mcp` 启动（已上架 [npm](https://www.npmjs.com/package/flyoon-mcp) 与 [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=flyoon)）。
 
 ```json
 {
@@ -73,3 +73,9 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 服务只读，仅向 [flyoon.io](https://flyoon.io) 和 [api.flyoon.io](https://api.flyoon.io/api/v1/catalog-index) 发送公开的 HTTPS GET 请求。搜索词和页面标识会发送给飞云，目录筛选在本地完成。请勿在查询中填写敏感信息。
 
 每次请求限时 15 秒，不跟随重定向。Markdown 超过 128 KiB 时会截断并注明。服务拒绝超过 512 KiB 的目录和超过 1 MiB 的输入行。执行 `node --test test/server.test.mjs` 即可离线测试。
+
+## 在 Glama 在线查看与体验
+
+你可以在 [Flyoon MCP 的 Glama 页面](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) 浏览全部工具定义、查看质量评分，或直接使用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线测试。
+
+[![flyoon-mcp MCP server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp)

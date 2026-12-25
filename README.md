@@ -1,6 +1,6 @@
 # Flyoon MCP
 
-[简体中文](README.zh-CN.md) · [Flyoon](https://flyoon.io) · [VPS directory](https://github.com/flyoon-io/vps-directory) · [Telegram](https://t.me/FlyoonOfficial)
+[简体中文](README.zh-CN.md) · [Flyoon](https://flyoon.io) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) · [VPS directory](https://github.com/flyoon-io/vps-directory) · [Telegram](https://t.me/FlyoonOfficial)
 
 Query VPS prices, stock, routes and provider trust records from your agent. This read-only stdio server runs on Node.js 22+ with zero third-party dependencies and no credentials.
 
@@ -17,7 +17,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 
 **[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) or [Cursor](https://cursor.com/docs/context/mcp)** — merge this entry into Claude Desktop’s `claude_desktop_config.json` (Settings → Developer → Edit Config) or Cursor’s `.cursor/mcp.json`. Choose one configuration and restart the client.
 
-**npm** — once published, run `npx -y flyoon-mcp`.
+**npm** — run directly with `npx -y flyoon-mcp` (published on [npm](https://www.npmjs.com/package/flyoon-mcp) and the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=flyoon)).
 
 ```json
 {
@@ -73,3 +73,9 @@ All summary arguments are optional. `line` and `region` filter their respective 
 The server is 100% read-only. It sends public HTTPS GET requests only to [flyoon.io](https://flyoon.io) and [api.flyoon.io](https://api.flyoon.io/api/v1/catalog-index). Search terms and slugs go to Flyoon. Catalog filters run locally. Keep secrets out of queries.
 
 Requests time out after 15 seconds and never follow redirects. Markdown is truncated with a notice at 128 KiB. Catalogs over 512 KiB and input lines over 1 MiB are rejected. Run `node --test test/server.test.mjs` for the offline suite.
+
+## Try on Glama
+
+Browse the server's tools, inspect its quality score, or test it online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Flyoon MCP Glama listing](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp).
+
+[![flyoon-mcp MCP server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp)
