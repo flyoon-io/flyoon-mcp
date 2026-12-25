@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Flyoon](https://flyoon.io) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) · [VPS directory](https://github.com/flyoon-io/vps-directory) · [Telegram](https://t.me/FlyoonOfficial)
 
-Query VPS prices, stock, routes and provider trust records from your agent. This read-only stdio server runs on Node.js 22+ with zero third-party dependencies and no credentials.
+Query VPS prices, stock, routes and provider trust records from your agent. This read-only stdio server runs on Node.js 22+ with zero third-party dependencies. Guest previews work without configuration.
 
 ## Connect a client
 
@@ -49,17 +49,58 @@ For Windsurf, Antigravity or another stdio client, use the same command and argu
 
 Try asking “Compare BandwagonHost and DMIT for CN2 GIA. Cite the plans, distinguish confirmed stock from unknown stock, and check ownership changes.”
 
+## Optional full catalog access
+
+Generate a read-only `catalog:read` token at [Flyoon account settings](https://flyoon.io/me). Keep it out of version control, prompts and tool arguments. Never expand secrets into shell command arguments because other processes may see them.
+
+**Claude Code** — set `FLYOON_API_TOKEN` in the environment before launching Claude Code. Use this project `.mcp.json` entry in place of the guest command. Leave the reference as written so [Claude Code expands it](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json).
+
+```json
+{
+  "mcpServers": {
+    "flyoon-mcp": {
+      "command": "npx",
+      "args": ["-y", "flyoon-mcp"],
+      "env": { "FLYOON_API_TOKEN": "${FLYOON_API_TOKEN}" }
+    }
+  }
+}
+```
+
+**Claude Desktop or Cursor** — add this `env` block alongside `command` and `args` in your private server configuration. Replace the placeholder locally and restart the client. Omit either variable to use its default.
+
+```json
+{
+  "env": {
+    "FLYOON_API_TOKEN": "<your-read-only-token>",
+    "FLYOON_MAX_RPM": "55"
+  }
+}
+```
+
+| | Guest | With token |
+| --- | --- | --- |
+| `search_plans` | Up to 10 results, `offset: 0` only | 20 by default, `limit` 1–100, `offset` 0–2000 |
+| `get_vendor_profile` | Public Markdown preview, up to 10 plans and 10 reviews | Same preview by default. `full: true` returns all plans, events and reviews as JSON |
+| Default local requests/minute | 30 | 55 |
+| Flyoon request limits | Catalog reads 40/min. Filtered searches also limited to 15/min and 40 per 10 minutes | 60/min and 600/hour shared across all tokens on the account |
+
 ## Tools
 
 | Tool | Example arguments | Returns |
 | --- | --- | --- |
 | `search_vps` | `{"query":"Japan IIJ"}` | Search results in Markdown |
+| `search_plans` | `{"region":"JP","line":"cn2-gia","max_price_usd":12.5,"in_stock":true,"sort":"price_asc"}` | JSON with plans, vendor links, total, `guest_cap` and `has_more` |
 | `get_catalog_summary` | `{"line":"cn2-gia","region":"us-west","limit":5}` | JSON with counts, monthly USD equivalents, vendor and guide links |
-| `get_vendor_profile` | `{"slug":"dmit"}` | Ownership, incidents, buyer evidence and plans |
+| `get_vendor_profile` | `{"slug":"dmit"}` or `{"slug":"dmit","full":true}` | Public Markdown or full authenticated JSON |
 | `get_topic_guide` | `{"slug":"cn2-gia"}` | Route or region guide |
 | `compare_vendors` | `{"vendorA":"dmit","vendorB":"bandwagonhost"}` | Head-to-head comparison |
 
-All summary arguments are optional. `line` and `region` filter their respective lists independently. Filter vendors by `vendorQuery` (slug, name or parent) or `ownershipUnchangedOnly`. The vendor limit defaults to 20 (1–100). Totals cover the full snapshot. Confirm the route, billing term and stock on the specific plan before recommending it.
+All `search_plans` filters are optional. Combine `q`, `vendor_slug`, `region`, `datacenter` and `line` with stock, IP, routing, price, hardware, traffic and vendor trust filters. For example, `min_ram_mb: 2048`, `min_rating: 4` and `exclude_ownership_changed: true` narrow the same set of plans. Use JSON numbers for USD prices.
+
+When `authenticated` and `has_more` are both true, keep the filters and advance `offset` by the number of items returned. Stop on an empty page or before the next `offset` exceeds 2000.
+
+All `get_catalog_summary` arguments are optional. `line` and `region` filter their respective lists independently. Filter vendors by `vendorQuery` (slug, name or parent) or `ownershipUnchangedOnly`. The vendor limit defaults to 20 (1–100). Totals cover the full snapshot. Confirm the route, billing term and stock on the specific plan before recommending it.
 
 ## Resources
 
@@ -70,9 +111,11 @@ All summary arguments are optional. `line` and `region` filter their respective 
 
 ## Privacy and limits
 
-The server is 100% read-only. It sends public HTTPS GET requests only to [flyoon.io](https://flyoon.io) and [api.flyoon.io](https://api.flyoon.io/api/v1/catalog-index). Search terms and slugs go to Flyoon. Catalog filters run locally. Keep secrets out of queries.
+The server sends only HTTPS GET requests to Flyoon. Search terms, plan filters and slugs go to Flyoon. Summary filters run locally. Only `search_plans` and full vendor requests send a Bearer token to `api.flyoon.io`. Public Markdown and `catalog-index` never receive credentials. Each process caches the public index and up to 64 Markdown URLs for 60 seconds. Plan searches and full profiles are uncached.
 
-Requests time out after 15 seconds and never follow redirects. Markdown is truncated with a notice at 128 KiB. Catalogs over 512 KiB and input lines over 1 MiB are rejected. Run `node --test test/server.test.mjs` for the offline suite.
+`FLYOON_MAX_RPM` accepts an integer from 1 to 120. Each process limits outgoing requests in a rolling 60-second window. On a local limit or HTTP 429, wait as instructed before retrying. Flyoon’s `Retry-After` sets a shared cooldown of up to 3600 seconds, defaulting to 10 if missing or invalid. Cache hits remain available and cost no quota.
+
+Requests time out after 15 seconds and never follow redirects. Markdown is truncated with a notice at 128 KiB. The public index is limited to 512 KiB. Plan JSON and input lines are each limited to 1 MiB. If full vendor JSON exceeds 2 MiB, omit `full` for the summary and page through `search_plans` with `vendor_slug`. Run `node --test test/server.test.mjs` for the offline suite.
 
 ## Try on Glama
 

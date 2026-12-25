@@ -6,8 +6,23 @@ import server from "../server.json" with { type: "json" };
 import { createFlyoonClient } from "../src/flyoon.mjs";
 import { createMcpServer, SERVER_INFO } from "../src/server.mjs";
 
+delete process.env.FLYOON_API_TOKEN;
+delete process.env.FLYOON_MAX_RPM;
+
 const web = "https://flyoon.io";
-const catalogURL = "https://api.flyoon.io/api/v1/catalog-index";
+const api = "https://api.flyoon.io/api/v1";
+const catalogURL = api + "/catalog-index";
+const token = "fly_pat_" + "Ab7_-".repeat(8) + "XyZ";
+const sorts = ["recommended", "price_asc", "price_desc", "rating_desc", "operating_years_desc", "updated_desc"];
+const page = { total: 15, offset: 0, limit: 10, guest_cap: 10, items: [{ id: 1, vendor_slug: "dmit" }] };
+const authPage = { ...page, guest_cap: null, limit: 20 };
+const profile = {
+  guest_cap: null,
+  vendor: { slug: "dmit", name: "DMIT" },
+  plans: [{ id: 1, vendor_slug: "dmit", region: "JP" }],
+  events: [{ id: 2, title: "Network maintenance" }],
+  reviews: [{ id: 3, rating: 5 }],
+};
 const catalog = {
   generated_at: "2026-12-25T00:00:00Z",
   total_vendors: 3, total_plans: 42, in_stock_plans: 18,
@@ -23,9 +38,10 @@ const catalog = {
 const message = (method, params, id = 1) => ({ jsonrpc: "2.0", id, method, params });
 const init = { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test" } };
 
-async function setup(respond = () => { throw new Error("Unexpected fetch"); }, now) {
+async function setup(respond = () => { throw new Error("Unexpected fetch"); }, now, config) {
   const requests = [];
   const client = createFlyoonClient({
+    ...config,
     now,
     fetch(url, options) {
       requests.push({ url, options });
@@ -58,6 +74,13 @@ test("npm, MCP Registry and runtime metadata agree", () => {
   assert.equal(pkg.version, npm.version);
   assert.equal(pkg.mcpName, server.name);
   assert.equal(SERVER_INFO.version, pkg.version);
+  assert.equal(server.$schema, "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json");
+  assert.deepEqual(npm.environmentVariables.map(({ name, format, isRequired, isSecret }) =>
+    [name, format, isRequired, isSecret]), [
+    ["FLYOON_API_TOKEN", "string", false, true],
+    ["FLYOON_MAX_RPM", "number", false, false],
+  ]);
+  assert.ok(npm.environmentVariables.every(v => v.description.trim()));
 });
 
 test("ping works before initialization and invalid handshakes leave the server uninitialized", async () => {
@@ -81,7 +104,7 @@ test("negotiates both versions or falls back to March 2025 only once per server"
     const request = message("initialize", { ...init, protocolVersion });
     assert.deepEqual((await server.handleMessage(request)).result, {
       protocolVersion: protocolVersion === "2024-11-05" ? protocolVersion : "2025-03-26",
-      capabilities: { tools: {}, resources: {} }, serverInfo: { name: "flyoon-mcp", version: "0.1.0" },
+      capabilities: { tools: {}, resources: {} }, serverInfo: { name: "flyoon-mcp", version: "0.2.0" },
     });
     assert.equal((await server.handleMessage(request)).error.code, -32600);
   }
@@ -132,6 +155,7 @@ test("invalid protocol parameters fail before tool execution or resource lookup"
   for (const [method, params] of [
     ["ping", null], ["ping", []], ["tools/call", {}], ["tools/call", { name: 10 }],
     ["tools/call", { name: "search_vps", arguments: [] }],
+    ["tools/call", { name: "search_plans", arguments: null }],
     ["tools/call", { name: "search_vps", arguments: { query: "jp", url: "https://example.org" } }],
     ["resources/read"], ["resources/read", {}], ["resources/read", { uri: 1 }], ["resources/read", { uri: "" }],
     ["tools/list", { cursor: 1 }], ["resources/list", { cursor: 1 }], ["resources/templates/list", { cursor: 1 }],
@@ -142,12 +166,24 @@ test("invalid protocol parameters fail before tool execution or resource lookup"
   assert.equal(requests.length, 0);
 });
 
-test("advertises five read-only tools with strict input schemas", async () => {
+test("advertises six read-only tools with strict input schemas", async () => {
   const { rpc } = await setup();
   const { tools } = (await rpc("tools/list")).result;
   assert.deepEqual(tools.map(t => t.name), [
-    "search_vps", "get_catalog_summary", "get_vendor_profile", "get_topic_guide", "compare_vendors",
+    "search_vps", "get_catalog_summary", "get_vendor_profile", "get_topic_guide", "compare_vendors", "search_plans",
   ]);
+  const profile = tools.find(t => t.name === "get_vendor_profile").inputSchema;
+  assert.deepEqual(profile.required, ["slug"]);
+  assert.equal(profile.properties.full.default, false);
+  const plans = tools.find(t => t.name === "search_plans").inputSchema;
+  assert.deepEqual(plans.required, []);
+  assert.equal(plans.properties.offset.maximum, 2000);
+  assert.equal(plans.properties.limit.maximum, 100);
+  assert.deepEqual(plans.properties.sort.enum, sorts);
+  for (const name of ["min_price_usd", "max_price_usd"]) {
+    assert.deepEqual(plans.properties[name], { type: "number", minimum: 0, maximum: 1_000_000_000 });
+  }
+  assert.equal(plans.properties.min_vcpu.maximum, 1_000_000_000);
   for (const t of tools) {
     assert.ok(t.description);
     assert.equal(t.inputSchema.type, "object");
@@ -178,7 +214,7 @@ test("malformed arguments fail before any fetch", async () => {
   for (const query of ["", "  ", "a".repeat(201), 1, {}, null, undefined, "\ud800"]) {
     toolError(await call("search_vps", { query }), /query/);
   }
-  toolError(await call("search_vps", null), /query/);
+  toolError(await call("search_vps"), /query/);
   for (const args of [
     { line: 1 }, { region: " " }, { ownershipUnchangedOnly: "false" }, { vendorQuery: "x".repeat(101) },
     { limit: 0 }, { limit: 101 }, { limit: 1.5 }, { limit: "1" },
@@ -330,9 +366,363 @@ test("resources return Markdown and the complete catalog, sharing the summary ca
   assert.equal(requests.length, 2);
 });
 
-function runCli(input, options = []) {
+test("invalid configuration fails at creation and exits the CLI on stderr without exposing credentials", () => {
+  const tokenError = "Invalid FLYOON_API_TOKEN format.";
+  const rpmError = "FLYOON_MAX_RPM must be an integer from 1 to 120.";
+  for (const invalid of [
+    "short", token.replace("fly_pat_", "foo_pat_"), token.slice(0, -1), token + "X", token.replace("-", "."),
+    "fly_session_" + "a".repeat(43), token.replace("_-", " /"),
+  ]) {
+    assert.throws(() => createFlyoonClient({ token: invalid }), { message: tokenError });
+  }
+  for (const maxRpm of [0, -1, 121, 1.2, "1.0", "0x10", "2e1", "5rpm", true]) {
+    assert.throws(() => createFlyoonClient({ maxRpm }), { message: rpmError });
+  }
+  for (const [env, error] of [
+    [{ FLYOON_API_TOKEN: token + "!" }, tokenError],
+    [{ FLYOON_API_TOKEN: token, FLYOON_MAX_RPM: "121" }, rpmError],
+  ]) {
+    const result = spawnSync(process.execPath, ["src/cli.mjs"], {
+      cwd: new URL("../", import.meta.url), input: "", encoding: "utf8", env: { ...process.env, ...env },
+    });
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, error + "\n");
+  }
+});
+
+test("guest plans show the preview, and pagination and full profiles require a token before fetch", async () => {
+  const { call, requests } = await setup(() => Response.json(page), undefined, { token: "  " });
+  toolError(await call("search_plans", { offset: 1 }), /Pagination.*FLYOON_API_TOKEN/);
+  toolError(await call("get_vendor_profile", { slug: "dmit", full: true }), /full=true.*FLYOON_API_TOKEN/);
+  assert.equal(requests.length, 0);
+  const result = JSON.parse(success(await call("search_plans", { offset: 0 })));
+  assert.equal(requests[0].url, api + "/plans?limit=10&offset=0");
+  assert.equal(new Headers(requests[0].options.headers).has("authorization"), false);
+  assert.match(result.note, /capped at 10.*FLYOON_API_TOKEN/);
+  assert.deepEqual(result, {
+    ...page, authenticated: false, source: web, has_more: true, note: result.note,
+    items: [{ ...page.items[0], vendor_url: web + "/vendors/dmit" }],
+  });
+});
+
+test("authenticated plans serialize every filter, including false, zero and small prices, without caching", async () => {
+  const data = { ...authPage, total: 21, limit: 50, offset: 20 };
+  const { call, requests } = await setup(() => Response.json(data), undefined, { token: ` ${token} \n` });
+  const filters = {
+    q: "日本 & VPS", vendor_slug: " DMIT ", region: "JP", datacenter: "Tokyo", line: "cn2-gia",
+    china_optimized: true, native_ip: true, streaming_unlock: false, residential_ip: false, in_stock: true,
+    exclude_out_of_stock: false, exclude_ownership_changed: true, min_price_usd: 1e-7, max_price_usd: 12.5,
+    min_vcpu: 2, min_ram_mb: 512, min_disk_gb: 10, min_bandwidth_mbps: 100, min_traffic_gb: 0,
+    min_operating_years: 3, traffic_direction: "bidirectional", min_rating: 4.5, sort: "price_asc", limit: 50, offset: 20,
+  };
+  const expected = {
+    ...data, source: web, authenticated: true, has_more: false,
+    items: [{ ...data.items[0], vendor_url: web + "/vendors/dmit" }],
+  };
+  for (let i = 0; i < 2; i++) {
+    const body = success(await call("search_plans", filters));
+    assert.deepEqual(JSON.parse(body), expected);
+    assert.equal(body, JSON.stringify(JSON.parse(body), null, 2));
+  }
+  assert.equal(requests.length, 2);
+  const url = new URL(requests[0].url);
+  assert.equal(url.origin + url.pathname, api + "/plans");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    ...Object.fromEntries(new URLSearchParams(filters)), vendor_slug: "dmit", line: "CN2_GIA", min_price_usd: "0.0000001",
+  });
+  for (const { options } of requests) {
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer " + token);
+    assert.equal(options.redirect, "manual");
+  }
+  success(await call("search_plans"));
+  assert.equal(new URL(requests[2].url).searchParams.get("limit"), "20");
+});
+
+test("plan sorts match Flyoon and undefined JS filters leave defaults intact", async () => {
+  const { client, requests } = await setup(() => Response.json(page));
+  for (const sort of sorts) {
+    await client.search_plans({ region: undefined, sort, limit: undefined, offset: undefined });
+    assert.equal(requests.at(-1).url, api + "/plans?limit=10&offset=0&sort=" + sort);
+  }
+  await client.search_plans({ min_price_usd: -0, max_price_usd: 0.1 + 0.2, min_vcpu: 1_000_000_000 });
+  assert.match(requests.at(-1).url, /min_price_usd=0&max_price_usd=0\.3&min_vcpu=1000000000$/);
+});
+
+test("plan pagination stops on empty pages or before the next offset exceeds 2000", async () => {
+  for (const [offset, items, more] of [[1999, page.items, true], [2000, page.items, false], [10, [], false]]) {
+    const data = { ...authPage, total: 3000, offset, items };
+    const { client } = await setup(() => Response.json(data), undefined, { token });
+    assert.equal(JSON.parse(await client.search_plans({ offset })).has_more, more);
+  }
+});
+
+test("plans require valid vendor slugs and a guest cap consistent with the request", async () => {
+  let data;
+  const respond = () => Response.json(data);
+  const guest = await setup(respond);
+  const auth = await setup(respond, undefined, { token });
+  for (const item of [null, [], {}, { vendor_slug: 123 }, { vendor_slug: ".." }, { vendor_slug: "bad/slug" }]) {
+    data = { ...page, items: [item] };
+    toolError(await guest.call("search_plans"), /Invalid Flyoon plans response/);
+  }
+  for (const guest_cap of [undefined, 0, -1, "10", 1.1, 1e25]) {
+    data = { ...page, guest_cap };
+    toolError(await guest.call("search_plans"), /Invalid Flyoon plans response/);
+  }
+  data = page;
+  toolError(await auth.call("search_plans"), /Invalid Flyoon plans response/);
+  data = authPage;
+  success(await guest.call("search_plans"));
+});
+
+test("invalid plan filters and non-boolean full never reach Flyoon", async () => {
+  const { call, client, rpc, requests } = await setup();
+  for (const args of [
+    { q: " " }, { vendor_slug: "../bad" }, { region: 42 }, { datacenter: "x".repeat(65) }, { line: null },
+    { in_stock: "true" }, { china_optimized: 0 }, { min_vcpu: -1 }, { min_ram_mb: 0.1 }, { min_disk_gb: "2" },
+    { min_rating: 0 }, { min_rating: 5.1 }, { min_rating: "4" }, { sort: "price" }, { traffic_direction: "down" },
+    { min_price_usd: -1 }, { max_price_usd: Infinity }, { min_price_usd: "" }, { min_price_usd: "0x10" },
+    { min_price_usd: true }, { min_price_usd: 10, max_price_usd: 2 }, { max_price_usd: "12.50" },
+    { sort: "value_desc" }, { min_vcpu: 1e25 }, { min_ram_mb: 1_000_000_001 }, { max_price_usd: 1_000_000_001 },
+    { limit: 0 }, { limit: 101 }, { offset: -1 }, { offset: 2001 }, { offset: "0" },
+  ]) toolError(await call("search_plans", args));
+  const unknown = { name: "search_plans", arguments: { extra: true } };
+  assert.equal((await rpc("tools/call", unknown)).error.code, -32602);
+  await assert.rejects(client.search_plans(unknown.arguments), /Unknown/);
+  toolError(await call("get_vendor_profile", { slug: "dmit", full: "true" }), /boolean/);
+  assert.equal(requests.length, 0);
+});
+
+test("only full vendor requests carry credentials alongside public Markdown and catalog reads", async () => {
+  const vendorURL = api + "/vendors/dmit";
+  const { client, requests } = await setup(url => {
+    if (url === vendorURL) return Response.json(profile);
+    if (url === catalogURL) return Response.json(catalog);
+    return new Response("# public");
+  }, undefined, { token });
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await client.get_vendor_profile({ slug: "dmit" }), "# public");
+    const full = await client.get_vendor_profile({ slug: "dmit", full: true });
+    assert.deepEqual(JSON.parse(full), { ...profile, source: web, authenticated: true, url: web + "/vendors/dmit" });
+    await client.get_topic_guide({ slug: "jp" });
+    await client.compare_vendors({ vendorA: "a", vendorB: "b" });
+    await client.search_vps({ query: "jp" });
+    await client.readLlmsIndex();
+    await client.readCatalogIndex();
+  }
+  assert.deepEqual(requests.map(r => r.url), [
+    web + "/llms/vendors/dmit", vendorURL, web + "/llms/vps/jp", web + "/llms/compare/a-vs-b",
+    web + "/.well-known/search?q=jp", web + "/llms.txt", catalogURL, vendorURL,
+  ]);
+  for (const { url, options } of requests) {
+    assert.equal(new Headers(options.headers).get("authorization"), url === vendorURL ? "Bearer " + token : null);
+    assert.equal(options.redirect, "manual");
+  }
+});
+
+test("all tools reject credentials in raw arguments before normalization or fetch", async () => {
+  const { requests, call } = await setup(undefined, undefined, { token });
+  for (const [name, args] of [
+    ["search_vps", { query: token }], ["search_plans", { q: token }], ["search_plans", { line: token }],
+    ["get_vendor_profile", { slug: token }], ["get_catalog_summary", { vendorQuery: " " + token }],
+    ["get_topic_guide", { slug: token }], ["compare_vendors", { vendorA: "dmit", vendorB: token }],
+  ]) {
+    const result = await call(name, args);
+    toolError(result, /credentials/);
+    assert.ok(!JSON.stringify(result).includes(token));
+  }
+  assert.equal(requests.length, 0);
+});
+
+test("401, redirects, transport errors and reflected response values never expose the token", async () => {
+  const responses = [
+    new Response(token, { status: 401 }), Response.redirect(web, 307), Response.json({ ...authPage, token }),
+    new Response("invalid JSON " + token),
+  ];
+  const { call, requests } = await setup(() => {
+    if (responses.length) return responses.shift();
+    throw new Error(token);
+  }, undefined, { token });
+  for (const pattern of [/rejected or expired.*flyoon\.io\/me/, /307/, /credentials/, /credentials/, /failed/]) {
+    const result = await call("search_plans");
+    toolError(result, pattern);
+    assert.ok(!JSON.stringify(result).includes(token));
+  }
+  assert.equal(requests.length, 5);
+});
+
+test("full vendor profiles reject missing fields and explain 404 and 401 errors", async () => {
+  const responses = [new Response(null, { status: 404 }), new Response(null, { status: 401 })];
+  const { call } = await setup(() => responses.shift(), undefined, { token });
+  const full = () => call("get_vendor_profile", { slug: "dmit", full: true });
+  toolError(await full(), /dmit.*not found.*get_catalog_summary/);
+  toolError(await full(), /rejected or expired.*flyoon\.io\/me/);
+  for (const invalid of [
+    { ...profile, guest_cap: 10 }, { ...profile, guest_cap: undefined },
+    { ...profile, vendor: { slug: "other" } },
+    {}, authPage, { ...profile, vendor: { slug: ".." } }, { ...profile, plans: null },
+    { ...profile, events: {} }, { ...profile, reviews: undefined },
+  ]) {
+    responses.push(Response.json(invalid));
+    toolError(await full(), /Invalid Flyoon vendor response/);
+  }
+});
+
+test("plan and full vendor JSON enforce 1 and 2 MiB respectively, accepting exact fits", async () => {
+  let body;
+  const { call } = await setup(() => new Response(body), undefined, { token });
+  for (const [name, args, fixture, mib, error] of [
+    ["search_plans", {}, authPage, 1, /plans response exceeds 1 MiB/],
+    ["get_vendor_profile", { slug: "dmit", full: true }, profile, 2, /2 MiB.*get_vendor_profile without full.*search_plans with vendor_slug/],
+  ]) {
+    body = JSON.stringify(fixture).padEnd(mib * 1024 * 1024);
+    success(await call(name, args));
+    body += " ";
+    toolError(await call(name, args), error);
+    body = "null";
+    toolError(await call(name, args), /Invalid/);
+  }
+});
+
+test("the sliding window charges only upstream requests and releases each slot after 60 seconds", async () => {
+  let now = 0;
+  const { client, requests } = await setup(url => url === catalogURL ? Response.json(catalog) : new Response("# OK"),
+    () => now, { maxRpm: "2" });
+  await client.readCatalogIndex();
+  await client.get_catalog_summary();
+  now = 10_500;
+  await client.readLlmsIndex();
+  await client.readLlmsIndex();
+  await assert.rejects(client.get_topic_guide({ slug: "jp" }), /Local rate limit reached \(2 req\/min\). Wait 50s/);
+  assert.equal(requests.length, 2);
+  now = 60_000;
+  await client.get_topic_guide({ slug: "jp" });
+  await assert.rejects(client.readCatalogIndex(), /Wait 11s/);
+  now = 70_500;
+  await client.readCatalogIndex();
+  assert.equal(requests.length, 4);
+});
+
+test("concurrent cold and expired public reads share a slot, including failed reads", async () => {
+  for (const index of [true, false]) {
+    let now = 0;
+    let fail = true;
+    const { client, requests } = await setup(() => {
+      if (fail) return index ? Response.json({}) : new Response(null, { status: 503 });
+      return index ? Response.json(catalog) : new Response("# JP");
+    }, () => now, { maxRpm: 2 });
+    const read = () => client.get_topic_guide({ slug: "jp" });
+    const pair = () => index ? [client.get_catalog_summary(), client.readCatalogIndex()] : [read(), read()];
+    await Promise.all(pair().map(promise => assert.rejects(promise, index ? /Invalid Flyoon catalog/ : /503/)));
+    assert.equal(requests.length, 1);
+    fail = false;
+    for (const count of [2, 3]) {
+      const [a, b] = await Promise.all(pair());
+      assert.equal(index ? JSON.parse(a).generated_at : a, index ? catalog.generated_at : "# JP");
+      assert.deepEqual(b, index ? catalog : "# JP");
+      assert.equal(requests.length, count);
+      now += 60_000;
+    }
+  }
+});
+
+test("guest and token budgets trim RPM settings and apply to concurrent requests", async () => {
+  for (const [credential, maxRpm, limit] of [["", "   ", 30], [token, undefined, 55], ["", " 55 ", 55]]) {
+    const { client, requests } = await setup(() => Response.json(credential ? authPage : page),
+      () => 0, { token: credential, maxRpm });
+    const calls = Array.from({ length: limit }, () => client.search_plans());
+    await assert.rejects(client.search_plans(), new RegExp(limit + " req/min"));
+    await Promise.all(calls);
+    assert.equal(requests.length, limit);
+  }
+});
+
+test("429 cools down all upstream calls for Retry-After seconds while cached reads still work", async () => {
+  let now = 0;
+  const { client, requests } = await setup(url => url.includes("/plans?")
+    ? new Response(null, { status: 429, headers: { "Retry-After": "30" } }) : new Response("OK"), () => now);
+  await client.readLlmsIndex();
+  await assert.rejects(client.search_plans(), /Rate limited by Flyoon. Wait 30s.*FLYOON_API_TOKEN.*flyoon\.io\/me/);
+  assert.equal(await client.readLlmsIndex(), "OK");
+  now = 29_999;
+  await assert.rejects(client.get_topic_guide({ slug: "jp" }), /Wait 1s/);
+  assert.equal(requests.length, 2);
+  now++;
+  assert.equal(await client.get_topic_guide({ slug: "jp" }), "OK");
+  assert.equal(requests.length, 3);
+});
+
+test("a second in-flight 429 cannot shorten an existing cooldown", async () => {
+  const waits = ["45", "2"];
+  const { client, requests } = await setup(() => new Response("busy", {
+    status: 429, headers: { "Retry-After": waits.shift() },
+  }), () => 0);
+  await Promise.all([
+    assert.rejects(client.search_plans(), /Wait 45s/),
+    assert.rejects(client.readLlmsIndex(), /Wait 45s/),
+  ]);
+  await assert.rejects(client.readCatalogIndex(), /Wait 45s/);
+  assert.equal(requests.length, 2);
+});
+
+test("Retry-After zero still fails the request but permits an immediate retry", async () => {
+  const { client, requests } = await setup(() => new Response(null, { status: 429, headers: { "Retry-After": "0" } }),
+    () => 0);
+  await assert.rejects(client.search_plans(), /Retry shortly.*FLYOON_API_TOKEN/);
+  await assert.rejects(client.readLlmsIndex(), /Retry shortly/);
+  assert.equal(requests.length, 2);
+});
+
+test("429 and subsequent retries report the longer of the upstream and local waits", async () => {
+  for (const raw of ["0", "5"]) {
+    let now = 0;
+    const { client, requests } = await setup(() => new Response(null, { status: 429, headers: { "Retry-After": raw } }),
+      () => now, { maxRpm: 1 });
+    await assert.rejects(client.search_plans(), /Rate limited by Flyoon. Wait 60s/);
+    now = 1000;
+    await assert.rejects(client.readLlmsIndex(), /Wait 59s/);
+    assert.equal(requests.length, 1);
+  }
+});
+
+test("429 bounds seconds and HTTP dates, defaults invalid values and omits the guest hint with a token", async t => {
+  const wall = Date.UTC(2026, 11, 25, 0, 0, 0, 500);
+  t.mock.method(Date, "now", () => wall);
+  const date = seconds => new Date(wall + seconds * 1000).toUTCString();
+  for (const [raw, seconds] of [
+    [undefined, 10], ["", 10], ["-45", 10], ["1.5", 10], ["30s", 10], ["3601", 3600],
+    ["Fri, 25 Dec 2026 00:00:17 GMT", 17], ["Friday, 25-Dec-26 00:00:18 GMT", 18],
+    ["Fri Dec 25 00:00:19 2026", 19], ["2026-12-25T00:00:20Z", 10], [date(-1), 10], [date(7200), 3600],
+  ]) {
+    const headers = raw === undefined ? {} : { "retry-after": raw };
+    const { client } = await setup(() => new Response(null, { status: 429, headers }),
+      () => 0, { token });
+    await assert.rejects(client.search_plans(), { message: `Rate limited by Flyoon. Wait ${seconds}s before retrying.` });
+  }
+});
+
+test("public Markdown cache evicts the oldest of 64 URLs and expires at 60 seconds", async () => {
+  let now = 0;
+  const { client, requests } = await setup(url => new Response(url), () => now, { maxRpm: 120 });
+  const read = n => client.search_vps({ query: String(n) });
+  for (let i = 0; i < 64; i++) await read(i);
+  now = 59_999;
+  await read(0);
+  assert.equal(requests.length, 64);
+  await read(64);
+  await read(1);
+  assert.equal(requests.length, 65);
+  await read(0);
+  assert.equal(requests.length, 66);
+  now++;
+  await read(2);
+  assert.equal(requests.length, 67);
+});
+
+function runCli(input, options = [], env = {}) {
   const result = spawnSync(process.execPath, [...options, "src/cli.mjs"], {
-    cwd: new URL("../", import.meta.url), input, encoding: "utf8", timeout: 10_000,
+    cwd: new URL("../", import.meta.url), input, encoding: "utf8", timeout: 10_000, env: { ...process.env, ...env },
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
@@ -340,6 +730,18 @@ function runCli(input, options = []) {
   assert.ok(result.stdout.endsWith("\n"));
   return result.stdout.slice(0, -1).split("\n").map(line => JSON.parse(line));
 }
+
+test("stdio uses the configured PAT and local RPM budget", () => {
+  const mock = `globalThis.fetch = (url, options) => options.headers.Authorization === "Bearer " + process.env.FLYOON_API_TOKEN
+    ? Response.json(${JSON.stringify(authPage)}) : new Response(null, { status: 401 })`;
+  const input = [message("initialize", init), ...[2, 3].map(id => message("tools/call", { name: "search_plans" }, id))]
+    .map(msg => JSON.stringify(msg)).join("\n");
+  const replies = runCli(input, ["--import", "data:text/javascript," + encodeURIComponent(mock)],
+    { FLYOON_API_TOKEN: token, FLYOON_MAX_RPM: "1" });
+  assert.equal(JSON.parse(success(replies.find(r => r.id === 2).result)).authenticated, true);
+  toolError(replies.find(r => r.id === 3).result, /1 req\/min/);
+  assert.ok(!JSON.stringify(replies).includes(token));
+});
 
 test("stdio preserves Unicode separators and bare CR inside an LF-delimited frame", () => {
   const id = "飞\u2028云\u2029";
@@ -353,7 +755,7 @@ test("stdio preserves Unicode separators and bare CR inside an LF-delimited fram
   assert.ok(replies.every(r => r.jsonrpc === "2.0"));
   assert.deepEqual(replies[0].result.serverInfo, SERVER_INFO);
   assert.deepEqual(replies[1].result, {});
-  assert.equal(replies[2].result.tools.length, 5);
+  assert.equal(replies[2].result.tools.length, 6);
   assert.equal(replies[3].result.resources.length, 2);
 });
 

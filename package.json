@@ -1,6 +1,6 @@
 {
   "name": "flyoon-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "license": "MIT",
   "description": "Read-only Model Context Protocol (MCP) server for live VPS pricing, stock, network routes, and verified provider trust data from Flyoon (flyoon.io).",

@@ -28,7 +28,13 @@ Start the read-only Flyoon MCP server over stdin/stdout.
   -h, --help     Show this help
   -v, --version  Print the version`);
 } else {
-  const server = createMcpServer();
+  let server;
+  try {
+    server = createMcpServer();
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
   const active = new Set();
   let writes = Promise.resolve();
   const line = Buffer.allocUnsafe(MAX_LINE_BYTES + 1); // Allow a CR before LF.

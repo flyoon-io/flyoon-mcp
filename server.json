@@ -7,14 +7,30 @@
     "url": "https://github.com/flyoon-io/flyoon-mcp",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "flyoon-mcp",
-      "version": "0.1.0",
-      "transport": { "type": "stdio" }
+      "version": "0.2.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "FLYOON_API_TOKEN",
+          "description": "Read-only catalog:read token from https://flyoon.io/me for plan pagination and full vendor profiles.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "FLYOON_MAX_RPM",
+          "description": "Local request limit per rolling 60 seconds (integer 1–120). Defaults to 30 for guests or 55 with a token.",
+          "format": "number",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
     }
   ]
 }

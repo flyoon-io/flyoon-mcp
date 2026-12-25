@@ -2,7 +2,7 @@
 
 [English](README.md) · [飞云](https://flyoon.io) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) · [VPS 商家目录](https://github.com/flyoon-io/vps-directory) · [Telegram 频道](https://t.me/FlyoonOfficial)
 
-让 AI 助手查询 VPS 价格、库存、网络线路和商家信用记录。服务通过标准输入输出（stdio）运行，要求 Node.js 22 或更高版本，只读、零第三方依赖，无需账号或密钥。
+让 AI 助手查询 VPS 价格、库存、网络线路和商家信用记录。服务通过标准输入输出（stdio）运行，要求 Node.js 22 或更高版本，只读、零第三方依赖。访客预览无需任何配置。
 
 ## 接入客户端
 
@@ -49,17 +49,58 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 
 试着问：“对比搬瓦工和 DMIT 的 CN2 GIA 套餐，附上来源，区分确认有货和库存未知，再查一下两家是否换过运营方。”
 
+## 可选的完整目录访问权限
+
+在[飞云个人中心](https://flyoon.io/me)生成权限为 `catalog:read` 的只读令牌。请勿将令牌提交到版本库或填入提示词、工具参数。切勿在 Shell 命令参数中展开令牌，以免其他进程读取。
+
+**Claude Code** 启动前先在本地环境中设置 `FLYOON_API_TOKEN`，然后在项目的 `.mcp.json` 中使用以下配置，省去访客接入命令。保留示例中的变量引用，由 [Claude Code 自动展开](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)。
+
+```json
+{
+  "mcpServers": {
+    "flyoon-mcp": {
+      "command": "npx",
+      "args": ["-y", "flyoon-mcp"],
+      "env": { "FLYOON_API_TOKEN": "${FLYOON_API_TOKEN}" }
+    }
+  }
+}
+```
+
+**Claude Desktop 或 Cursor** 在本机私有配置中，将下面的 `env` 与 `command`、`args` 放在同一层。替换令牌占位符后重启客户端。两个变量均可省略，省略时使用默认值。
+
+```json
+{
+  "env": {
+    "FLYOON_API_TOKEN": "<your-read-only-token>",
+    "FLYOON_MAX_RPM": "55"
+  }
+}
+```
+
+| | 访客 | 配置令牌后 |
+| --- | --- | --- |
+| `search_plans` | 最多 10 条，仅限 `offset: 0` | 默认 20 条，`limit` 可设为 1–100，`offset` 可设为 0–2000 |
+| `get_vendor_profile` | 公开 Markdown 预览，套餐和评价各最多 10 条 | 默认仍返回预览，`full: true` 返回含全部套餐、事件和评价的 JSON |
+| 本地默认每分钟请求数 | 30 | 55 |
+| 飞云请求上限 | 目录读取每分钟 40 次，筛选搜索另限每分钟 15 次、每 10 分钟 40 次 | 同一账号的所有令牌共享每分钟 60 次、每小时 600 次的配额 |
+
 ## 工具
 
 | 工具 | 参数示例 | 返回内容 |
 | --- | --- | --- |
 | `search_vps` | `{"query":"日本 IIJ"}` | Markdown 搜索结果 |
+| `search_plans` | `{"region":"JP","line":"cn2-gia","max_price_usd":12.5,"in_stock":true,"sort":"price_asc"}` | JSON 套餐列表、商家链接、总数、`guest_cap` 和 `has_more` |
 | `get_catalog_summary` | `{"line":"cn2-gia","region":"us-west","limit":5}` | JSON 目录统计、美元折合月价、商家和专题链接 |
-| `get_vendor_profile` | `{"slug":"dmit"}` | 运营方变更、事故、认证购买评价和套餐 |
+| `get_vendor_profile` | `{"slug":"dmit"}` 或 `{"slug":"dmit","full":true}` | 公开 Markdown 或需令牌的完整 JSON 档案 |
 | `get_topic_guide` | `{"slug":"cn2-gia"}` | 线路或地区选购指南 |
 | `compare_vendors` | `{"vendorA":"dmit","vendorB":"bandwagonhost"}` | 两家商家的横向对比 |
 
-目录汇总的参数均可省略。`line` 和 `region` 分别筛选线路和地区列表。商家列表可按 `vendorQuery`（标识、名称或母品牌名称）或 `ownershipUnchangedOnly`（运营方未变更）筛选，默认返回 20 家，可设为 1–100 家。总数始终按完整快照统计。推荐前请逐款核对线路、计费周期和库存。
+`search_plans` 的筛选条件均可省略。可将 `q`、`vendor_slug`、`region`、`datacenter`、`line` 与库存、IP、线路优化、价格、硬件、流量及商家信用条件组合使用。例如，`min_ram_mb: 2048`、`min_rating: 4` 和 `exclude_ownership_changed: true` 会同时作用于同一批套餐。美元价格请使用 JSON 数字。
+
+若 `authenticated` 和 `has_more` 均为 `true`，保持筛选条件不变，将 `offset` 加上本页实际返回的条数即可翻页。遇到空页或下一页的 `offset` 将超过 2000 时停止翻页。
+
+`get_catalog_summary` 的参数均可省略。`line` 和 `region` 分别筛选线路和地区列表。商家列表可按 `vendorQuery`（标识、名称或母品牌名称）或 `ownershipUnchangedOnly`（运营方未变更）筛选，默认返回 20 家，可设为 1–100 家。总数始终按完整快照统计。推荐前请逐款核对线路、计费周期和库存。
 
 ## 资源
 
@@ -70,9 +111,11 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 
 ## 隐私与限制
 
-服务只读，仅向 [flyoon.io](https://flyoon.io) 和 [api.flyoon.io](https://api.flyoon.io/api/v1/catalog-index) 发送公开的 HTTPS GET 请求。搜索词和页面标识会发送给飞云，目录筛选在本地完成。请勿在查询中填写敏感信息。
+服务仅向飞云发送 HTTPS GET 请求。搜索词、套餐筛选条件和页面标识会发送给飞云，目录汇总筛选在本地完成。只有 `search_plans` 和完整商家档案请求会向 `api.flyoon.io` 发送 Bearer 令牌。公开 Markdown 和 `catalog-index` 请求始终匿名。每个进程在内存中缓存公开目录和最多 64 个 Markdown 地址，有效期 60 秒。套餐查询和完整商家档案均不缓存。
 
-每次请求限时 15 秒，不跟随重定向。Markdown 超过 128 KiB 时会截断并注明。服务拒绝超过 512 KiB 的目录和超过 1 MiB 的输入行。执行 `node --test test/server.test.mjs` 即可离线测试。
+`FLYOON_MAX_RPM` 可设为 1–120 的整数。每个进程按最近 60 秒内实际发出的请求数滚动限流。达到本地上限或收到 HTTP 429 时，请按提示等待后再试。收到 429 后，所有上游请求共用 `Retry-After` 指定的冷却时间，最长 3600 秒，缺失或无效时为 10 秒。冷却期间仍可读取缓存，命中缓存不占配额。
+
+每次请求限时 15 秒，不跟随重定向。Markdown 超过 128 KiB 时会截断并注明。公开目录上限为 512 KiB，套餐 JSON 和单行输入上限均为 1 MiB。若完整商家档案的 JSON 超过 2 MiB，请省略 `full` 获取摘要，再用 `search_plans` 按 `vendor_slug` 分页查询套餐。执行 `node --test test/server.test.mjs` 即可离线测试。
 
 ## 在 Glama 在线查看与体验
 

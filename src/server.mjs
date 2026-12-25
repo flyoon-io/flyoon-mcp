@@ -1,6 +1,6 @@
-import { createFlyoonClient } from "./flyoon.mjs";
+import { createFlyoonClient, planProperties } from "./flyoon.mjs";
 
-export const SERVER_INFO = { name: "flyoon-mcp", version: "0.1.0" };
+export const SERVER_INFO = { name: "flyoon-mcp", version: "0.2.0" };
 export const MAX_LINE_BYTES = 1024 * 1024;
 const versions = ["2025-03-26", "2024-11-05"];
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
@@ -24,11 +24,18 @@ const tools = [
     vendorQuery: { type: "string", minLength: 1, maxLength: 100, description: "Substring of vendor slug, name or parent name." },
     limit: { type: "integer", minimum: 1, maximum: 100, default: 20, description: "Maximum vendors to return." },
   }, []),
-  tool("get_vendor_profile", "Read a vendor's ownership history, incidents, verified buyer reviews and plans by vendor slug.", { slug }),
+  tool("get_vendor_profile", "Read a vendor's ownership history, incidents, verified buyer reviews and plans by vendor slug.", {
+    slug,
+    full: {
+      type: "boolean", default: false,
+      description: "Requires FLYOON_API_TOKEN. Returns complete JSON (all plans, events and reviews) bypassing the 10-item guest preview cap.",
+    },
+  }, ["slug"]),
   tool("get_topic_guide", "Read a VPS selection guide by topic slug from flyoon://llms.txt, e.g. cn2-gia or jp.", { slug }),
   tool("compare_vendors", "Compare plans, pricing and trust records for two distinct vendor slugs in either order.", {
     vendorA: slug, vendorB: slug,
   }),
+  tool("search_plans", "Filter and sort VPS plans as JSON. Guests see up to 10 results at offset 0. Set FLYOON_API_TOKEN for full pagination.", planProperties, []),
 ];
 
 const resources = [
@@ -106,7 +113,7 @@ export function createMcpServer(client = createFlyoonClient()) {
         if (!isObject(params) || typeof params.name !== "string") return invalidParams();
         const spec = tools.find(t => t.name === params.name);
         if (!spec) return failure(id, -32602, "Unknown tool");
-        const args = params.arguments ?? {};
+        const args = params.arguments === undefined ? {} : params.arguments;
         if (!isObject(args) || Object.keys(args).some(key => !Object.hasOwn(spec.inputSchema.properties, key))) {
           return invalidParams();
         }
