@@ -168,3 +168,5 @@ Requests time out after 15 seconds and never follow redirects. Markdown is trunc
 Browse the server's tools, inspect its quality score, or test it online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Flyoon MCP Glama listing](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp).
 
 [![flyoon-mcp MCP server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-flyoon-io-flyoon-mcp-1a438849/badge.svg)](https://www.tensorblock.co/mcp/servers/github-flyoon-io-flyoon-mcp-1a438849)
+

@@ -168,3 +168,5 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 你可以在 [Flyoon MCP 的 Glama 页面](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) 浏览全部工具定义、查看质量评分，或直接使用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线测试。
 
 [![flyoon-mcp MCP server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-flyoon-io-flyoon-mcp-1a438849/badge.svg)](https://www.tensorblock.co/mcp/servers/github-flyoon-io-flyoon-mcp-1a438849)
+
