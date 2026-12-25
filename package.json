@@ -1,0 +1,18 @@
+{
+  "name": "@flyoon/mcp",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Read-only Model Context Protocol (MCP) server for live VPS pricing, stock, network routes, and verified provider trust data from Flyoon (flyoon.io).",
+  "mcpName": "io.flyoon/flyoon-mcp",
+  "bin": { "flyoon-mcp": "./src/cli.mjs" },
+  "files": ["src/", "skills/", "README.md", "README.zh-CN.md", "server.json", "LICENSE"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/cli.mjs",
+    "test": "node --test test/server.test.mjs"
+  },
+  "repository": { "type": "git", "url": "https://github.com/flyoon-io/flyoon-mcp.git" },
+  "homepage": "https://flyoon.io",
+  "keywords": ["mcp", "model-context-protocol", "vps", "cn2-gia", "cloud", "hosting", "flyoon", "ai-agent"]
+}
