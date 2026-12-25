@@ -1,6 +1,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 
@@ -21,11 +22,27 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Check tag, metadata and tests
         run: |
-          node -e 'require("node:assert/strict").equal(process.env.GITHUB_REF_NAME, "v" + require("./package.json").version)'
+          if [ "${{ github.event_name }}" = "push" ]; then
+            node -e 'require("node:assert/strict").equal(process.env.GITHUB_REF_NAME, "v" + require("./package.json").version)'
+          fi
           node --test test/server.test.mjs
-      - run: npm publish --provenance --access public
+      - name: Publish to npm
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          ver=$(node -p 'require("./package.json").version')
+          if npm view --prefer-online "flyoon-mcp@$ver" version >/dev/null 2>&1; then
+            echo "flyoon-mcp@$ver already on npm, skipping publish"
+          else
+            if [ -n "$NPM_TOKEN" ]; then
+              export NODE_AUTH_TOKEN="$NPM_TOKEN"
+            else
+              # Remove setup-node's placeholder credentials and use an OIDC-capable npm.
+              unset NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG
+              npm install --global npm@11
+            fi
+            npm publish --provenance --access public
+          fi
       - uses: sigstore/cosign-installer@v3.8.1
       - name: Verify and extract mcp-publisher
         run: |
