@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  release:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+      - name: Check tag, metadata and tests
+        run: |
+          node -e 'require("node:assert/strict").equal(process.env.GITHUB_REF_NAME, "v" + require("./package.json").version)'
+          node --test test/server.test.mjs
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - uses: sigstore/cosign-installer@v3.8.1
+      - name: Verify and extract mcp-publisher
+        run: |
+          base=https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/$archive.sigstore.json"
+          cosign verify-blob "$archive" \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity 'https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/v1.8.42' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+          tar -xzf "$archive" mcp-publisher
+      - name: Publish to the Official MCP Registry
+        run: |
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

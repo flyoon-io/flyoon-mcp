@@ -15,7 +15,22 @@ claude mcp add --transport stdio flyoon-mcp -- node "$PWD/src/cli.mjs"
 codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 ```
 
-**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 或 [Cursor](https://cursor.com/docs/context/mcp)** 将下方配置合并到 Claude Desktop 的 `claude_desktop_config.json`（设置 → 开发者 → 编辑配置）或 Cursor 的 `.cursor/mcp.json`，替换为实际绝对路径后重启客户端。
+**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 或 [Cursor](https://cursor.com/docs/context/mcp)** 将下方配置合并到 Claude Desktop 的 `claude_desktop_config.json`（设置 → 开发者 → 编辑配置）或 Cursor 的 `.cursor/mcp.json`。任选一种配置，保存后重启客户端。
+
+**npm** 包发布后，可用 `npx -y flyoon-mcp` 启动。
+
+```json
+{
+  "mcpServers": {
+    "flyoon-mcp": {
+      "command": "npx",
+      "args": ["-y", "flyoon-mcp"]
+    }
+  }
+}
+```
+
+**本地仓库** 将路径替换为实际的绝对路径。
 
 ```json
 {
@@ -28,7 +43,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 }
 ```
 
-Windsurf、Antigravity 等支持 stdio 的客户端可使用相同的命令和参数。如果客户端找不到 Node，请将 `node` 换成可执行文件的绝对路径。npm 包发布后，也可使用 `npx -y @flyoon/mcp@0.1.0` 启动。
+Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令和参数。如果客户端找不到 `node` 或 `npx`，请填写对应的可执行文件绝对路径。
 
 **Agent Skill** 将 [skills/flyoon-vps](skills/flyoon-vps/SKILL.md) 整个目录复制到 Codex 的 [`~/.agents/skills/`](https://developers.openai.com/codex/skills/) 或 Claude Code 的 [`~/.claude/skills/`](https://code.claude.com/docs/en/skills)。技能优先调用 MCP，未安装 MCP 时可在支持联网的环境中直接读取飞云公开页面。
 

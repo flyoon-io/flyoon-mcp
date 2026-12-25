@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import pkg from "../package.json" with { type: "json" };
+import server from "../server.json" with { type: "json" };
 import { createFlyoonClient } from "../src/flyoon.mjs";
 import { createMcpServer, SERVER_INFO } from "../src/server.mjs";
 
@@ -48,6 +50,15 @@ function toolError(result, pattern = /./) {
   assert.equal(result.content[0].type, "text");
   assert.match(result.content[0].text, pattern);
 }
+
+test("npm, MCP Registry and runtime metadata agree", () => {
+  const [npm] = server.packages;
+  assert.equal(pkg.name, npm.identifier);
+  assert.equal(pkg.version, server.version);
+  assert.equal(pkg.version, npm.version);
+  assert.equal(pkg.mcpName, server.name);
+  assert.equal(SERVER_INFO.version, pkg.version);
+});
 
 test("ping works before initialization and invalid handshakes leave the server uninitialized", async () => {
   const server = createMcpServer();

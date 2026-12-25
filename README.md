@@ -15,7 +15,22 @@ claude mcp add --transport stdio flyoon-mcp -- node "$PWD/src/cli.mjs"
 codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 ```
 
-**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) or [Cursor](https://cursor.com/docs/context/mcp)** — merge this entry into Claude Desktop’s `claude_desktop_config.json` (Settings → Developer → Edit Config) or Cursor’s `.cursor/mcp.json`. Replace the absolute path, then restart the client.
+**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) or [Cursor](https://cursor.com/docs/context/mcp)** — merge this entry into Claude Desktop’s `claude_desktop_config.json` (Settings → Developer → Edit Config) or Cursor’s `.cursor/mcp.json`. Choose one configuration and restart the client.
+
+**npm** — once published, run `npx -y flyoon-mcp`.
+
+```json
+{
+  "mcpServers": {
+    "flyoon-mcp": {
+      "command": "npx",
+      "args": ["-y", "flyoon-mcp"]
+    }
+  }
+}
+```
+
+**Local checkout** — replace the path with the absolute path to your checkout.
 
 ```json
 {
@@ -28,7 +43,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 }
 ```
 
-For Windsurf, Antigravity or another stdio client, use the same command and argument. If the app can't locate Node, use its absolute executable path. Once published, the npm equivalent is `npx -y @flyoon/mcp@0.1.0`.
+For Windsurf, Antigravity or another stdio client, use the same command and arguments. If the app can't locate `node` or `npx`, use the executable’s absolute path.
 
 **Agent Skill** — copy [skills/flyoon-vps](skills/flyoon-vps/SKILL.md) into [`~/.agents/skills/`](https://developers.openai.com/codex/skills/) for Codex or [`~/.claude/skills/`](https://code.claude.com/docs/en/skills) for Claude Code. The skill prefers MCP and can also use public Flyoon pages with web access.
 
