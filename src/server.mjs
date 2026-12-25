@@ -1,6 +1,6 @@
 import { createFlyoonClient, planProperties } from "./flyoon.mjs";
 
-export const SERVER_INFO = { name: "flyoon-mcp", version: "0.2.0" };
+export const SERVER_INFO = { name: "flyoon-mcp", version: "0.2.1" };
 export const MAX_LINE_BYTES = 1024 * 1024;
 const versions = ["2025-03-26", "2024-11-05"];
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };

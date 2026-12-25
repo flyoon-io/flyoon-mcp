@@ -7,13 +7,28 @@
     "url": "https://github.com/flyoon-io/flyoon-mcp",
     "source": "github"
   },
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://flyoon.io/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Optional Bearer read-only catalog:read token from https://flyoon.io/me (format: Bearer fly_pat_...). Omit for guest preview mode.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "flyoon-mcp",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {

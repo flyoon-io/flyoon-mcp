@@ -75,6 +75,14 @@ test("npm, MCP Registry and runtime metadata agree", () => {
   assert.equal(pkg.mcpName, server.name);
   assert.equal(SERVER_INFO.version, pkg.version);
   assert.equal(server.$schema, "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json");
+  assert.equal(npm.transport.type, "stdio");
+  const remote = server.remotes.find(r => r.type === "streamable-http" && r.url === "https://flyoon.io/mcp");
+  assert.ok(remote);
+  const auth = remote.headers.find(h => h.name === "Authorization");
+  assert.ok(auth);
+  assert.equal(auth.format, "string");
+  assert.equal(auth.isRequired, false);
+  assert.equal(auth.isSecret, true);
   assert.deepEqual(npm.environmentVariables.map(({ name, format, isRequired, isSecret }) =>
     [name, format, isRequired, isSecret]), [
     ["FLYOON_API_TOKEN", "string", false, true],
@@ -104,7 +112,7 @@ test("negotiates both versions or falls back to March 2025 only once per server"
     const request = message("initialize", { ...init, protocolVersion });
     assert.deepEqual((await server.handleMessage(request)).result, {
       protocolVersion: protocolVersion === "2024-11-05" ? protocolVersion : "2025-03-26",
-      capabilities: { tools: {}, resources: {} }, serverInfo: { name: "flyoon-mcp", version: "0.2.0" },
+      capabilities: { tools: {}, resources: {} }, serverInfo: { name: "flyoon-mcp", version: "0.2.1" },
     });
     assert.equal((await server.handleMessage(request)).error.code, -32600);
   }

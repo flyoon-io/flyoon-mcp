@@ -2,9 +2,35 @@
 
 [English](README.md) · [飞云](https://flyoon.io) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) · [VPS 商家目录](https://github.com/flyoon-io/vps-directory) · [Telegram 频道](https://t.me/FlyoonOfficial)
 
-让 AI 助手查询 VPS 价格、库存、网络线路和商家信用记录。服务通过标准输入输出（stdio）运行，要求 Node.js 22 或更高版本，只读、零第三方依赖。访客预览无需任何配置。
+让 AI 助手只读查询 VPS 价格、库存、网络线路和商家信用记录。可通过 Streamable HTTP 连接 `https://flyoon.io/mcp`，也可用 `npx -y flyoon-mcp` 在本地运行零第三方依赖的 stdio 服务。两种方式均可免令牌预览。
 
 ## 接入客户端
+
+### 远程 MCP（Streamable HTTP，无需 Node.js）
+
+在 Claude Code 中运行以下命令。
+
+```sh
+claude mcp add --transport http flyoon https://flyoon.io/mcp
+```
+
+Cursor 等支持 `mcpServers` 和 `url` 的客户端可使用以下配置。
+
+```json
+{
+  "mcpServers": {
+    "flyoon": {
+      "url": "https://flyoon.io/mcp"
+    }
+  }
+}
+```
+
+Claude Code 的 `.mcp.json` 需在 `url` 旁添加 `"type": "http"`。[VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) 的 `.vscode/mcp.json` 使用顶层键 `servers`，并指定 `"type": "http"`。若 Windsurf 使用 `serverUrl`，请将 `url` 改为该键。
+
+可在客户端设置请求头 `Authorization: Bearer <your-read-only-token>`，启用套餐分页和 `get_vendor_profile` 的 `full: true`。两种方式共享同一账号每分钟 60 次、每小时 600 次的配额。请勿将令牌放入 URL、提示词或版本库。
+
+### 本地 stdio（Node.js 22 或更高版本）
 
 在仓库根目录执行 `node src/cli.mjs --version` 检查安装。无需构建或执行 `npm install`。客户端会自动启动服务，支持 MCP `2025-03-26` 和 `2024-11-05`。
 
@@ -45,7 +71,9 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 
 Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令和参数。如果客户端找不到 `node` 或 `npx`，请填写对应的可执行文件绝对路径。
 
-**Agent Skill** 将 [skills/flyoon-vps](skills/flyoon-vps/SKILL.md) 整个目录复制到 Codex 的 [`~/.agents/skills/`](https://developers.openai.com/codex/skills/) 或 Claude Code 的 [`~/.claude/skills/`](https://code.claude.com/docs/en/skills)。技能优先调用 MCP，未安装 MCP 时可在支持联网的环境中直接读取飞云公开页面。
+### Agent Skill
+
+将 [skills/flyoon-vps](skills/flyoon-vps/SKILL.md) 整个目录复制到 Codex 的 [`~/.agents/skills/`](https://developers.openai.com/codex/skills/) 或 Claude Code 的 [`~/.claude/skills/`](https://code.claude.com/docs/en/skills)。技能优先调用 MCP，未安装 MCP 时可在支持联网的环境中直接读取飞云公开页面。
 
 试着问：“对比搬瓦工和 DMIT 的 CN2 GIA 套餐，附上来源，区分确认有货和库存未知，再查一下两家是否换过运营方。”
 
@@ -53,7 +81,23 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 
 在[飞云个人中心](https://flyoon.io/me)生成权限为 `catalog:read` 的只读令牌。请勿将令牌提交到版本库或填入提示词、工具参数。切勿在 Shell 命令参数中展开令牌，以免其他进程读取。
 
-**Claude Code** 启动前先在本地环境中设置 `FLYOON_API_TOKEN`，然后在项目的 `.mcp.json` 中使用以下配置，省去访客接入命令。保留示例中的变量引用，由 [Claude Code 自动展开](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)。
+**Claude Code** 启动前设置环境变量 `FLYOON_API_TOKEN`。在项目的 `.mcp.json` 中任选以下一种配置替代访客配置，保留变量引用，由 [Claude Code 自动展开](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)。
+
+**远程 MCP**
+
+```json
+{
+  "mcpServers": {
+    "flyoon": {
+      "type": "http",
+      "url": "https://flyoon.io/mcp",
+      "headers": { "Authorization": "Bearer ${FLYOON_API_TOKEN}" }
+    }
+  }
+}
+```
+
+**本地 stdio**
 
 ```json
 {
@@ -67,7 +111,7 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 }
 ```
 
-**Claude Desktop 或 Cursor** 在本机私有配置中，将下面的 `env` 与 `command`、`args` 放在同一层。替换令牌占位符后重启客户端。两个变量均可省略，省略时使用默认值。
+**Claude Desktop 或 Cursor（本地 stdio）** 在本机私有配置中，将下面的 `env` 与 `command`、`args` 放在同一层。替换令牌占位符后重启客户端。两个变量均可省略，省略时使用默认值。
 
 ```json
 {
@@ -110,6 +154,8 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 | `flyoon://catalog-index` | 完整 JSON 目录快照，在内存中缓存 60 秒 |
 
 ## 隐私与限制
+
+远程客户端会将 MCP 请求及已配置的 Authorization 请求头发送到 `https://flyoon.io/mcp`。以下说明适用于本地 stdio。
 
 服务仅向飞云发送 HTTPS GET 请求。搜索词、套餐筛选条件和页面标识会发送给飞云，目录汇总筛选在本地完成。只有 `search_plans` 和完整商家档案请求会向 `api.flyoon.io` 发送 Bearer 令牌。公开 Markdown 和 `catalog-index` 请求始终匿名。每个进程在内存中缓存公开目录和最多 64 个 Markdown 地址，有效期 60 秒。套餐查询和完整商家档案均不缓存。
 
