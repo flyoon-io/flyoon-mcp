@@ -8,13 +8,23 @@
 
 ### 远程 MCP（Streamable HTTP，无需 Node.js）
 
-在 Claude Code 中运行以下命令。
+CLI 客户端直接运行下方一行命令即可接入；如需一键安装按钮（Cursor、VS Code、Claude Desktop、LM Studio）或查看 19 个客户端（含 OMP、OpenCode、Gemini CLI、Antigravity、Windsurf、Zed、Kiro、fx、ChatGPT、Warp、v0、Replit）的专属配置，请前往交互式[接入指南](https://flyoon.io/docs/mcp)。
 
 ```sh
+# Claude Code
 claude mcp add --transport http flyoon https://flyoon.io/mcp
+
+# Codex CLI
+codex mcp add flyoon --url https://flyoon.io/mcp
+
+# Pi
+pi mcp add flyoon --url https://flyoon.io/mcp
+
+# VS Code
+code --add-mcp '{"name":"flyoon","type":"http","url":"https://flyoon.io/mcp"}'
 ```
 
-Cursor 等支持 `mcpServers` 和 `url` 的客户端可使用以下配置。
+Cursor 等手动编辑 `mcpServers` JSON 的客户端可使用以下配置：
 
 ```json
 {
@@ -26,24 +36,28 @@ Cursor 等支持 `mcpServers` 和 `url` 的客户端可使用以下配置。
 }
 ```
 
-Claude Code 的 `.mcp.json` 需在 `url` 旁添加 `"type": "http"`。[VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) 的 `.vscode/mcp.json` 使用顶层键 `servers`，并指定 `"type": "http"`。若 Windsurf 使用 `serverUrl`，请将 `url` 改为该键。
+Claude Code 的 `.mcp.json` 需在 `url` 旁添加 `"type": "http"`。[VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) 的 `.vscode/mcp.json` 使用顶层键 `servers` 并指定 `"type": "http"`。Windsurf 使用 `serverUrl`，Gemini CLI 使用 `httpUrl`。
 
-可在客户端设置请求头 `Authorization: Bearer <your-read-only-token>`，启用套餐分页和 `get_vendor_profile` 的 `full: true`。两种方式共享同一账号每分钟 60 次、每小时 600 次的配额。请勿将令牌放入 URL、提示词或版本库。
+可选配置请求头 `Authorization: Bearer <token>`，启用套餐完整翻页与 `get_vendor_profile` 的 `full: true`。远程与本地 stdio 共享同一账号每分钟 60 次、每小时 600 次的配额。请勿将令牌放入 URL、提示词或版本库。
 
-### 本地 stdio（Node.js 22 或更高版本）
+### 本地 stdio（Node.js 22+）
 
-在仓库根目录执行 `node src/cli.mjs --version` 检查安装。无需构建或执行 `npm install`。客户端会自动启动服务，支持 MCP `2025-03-26` 和 `2024-11-05`。
-
-**[Claude Code](https://code.claude.com/docs/en/mcp) 或 [Codex CLI](https://developers.openai.com/codex/mcp/)** 在仓库根目录运行对应的一行命令。
+直接使用 `npx -y flyoon-mcp` 运行（已上架 [npm](https://www.npmjs.com/package/flyoon-mcp) 与 [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=flyoon)）。客户端会自动启动服务，通过 stdin/stdout 支持 MCP `2025-03-26` 和 `2024-11-05`。
 
 ```sh
-claude mcp add --transport stdio flyoon-mcp -- node "$PWD/src/cli.mjs"
-codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
+# Claude Code
+claude mcp add --transport stdio flyoon-mcp -- npx -y flyoon-mcp
+
+# Codex CLI（使用下划线避开连字符服务名问题）
+codex mcp add flyoon_mcp -- npx -y flyoon-mcp
+
+# Pi
+pi mcp add flyoon-mcp -- npx -y flyoon-mcp
 ```
 
-**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 或 [Cursor](https://cursor.com/docs/context/mcp)** 将下方配置合并到 Claude Desktop 的 `claude_desktop_config.json`（设置 → 开发者 → 编辑配置）或 Cursor 的 `.cursor/mcp.json`。任选一种配置，保存后重启客户端。
+若从本地源码运行，执行 `node src/cli.mjs --version` 检查安装（无需构建或 `npm install`），将命令中的 `npx -y flyoon-mcp` 替换为 `node "$PWD/src/cli.mjs"`。
 
-**npm** 直接使用 `npx -y flyoon-mcp` 启动（已上架 [npm](https://www.npmjs.com/package/flyoon-mcp) 与 [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=flyoon)）。
+**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 或 [Cursor](https://cursor.com/docs/context/mcp)** 将下方配置合并到 `claude_desktop_config.json`（设置 → 开发者 → 编辑配置）或 `.cursor/mcp.json`，保存后重启客户端。
 
 ```json
 {
@@ -56,20 +70,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 }
 ```
 
-**本地仓库** 将路径替换为实际的绝对路径。
-
-```json
-{
-  "mcpServers": {
-    "flyoon-mcp": {
-      "command": "node",
-      "args": ["/absolute/path/to/flyoon-mcp/src/cli.mjs"]
-    }
-  }
-}
-```
-
-Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令和参数。如果客户端找不到 `node` 或 `npx`，请填写对应的可执行文件绝对路径。
+JSON 配置若指向本地源码，请将 `command` 设为 `"node"`、`args` 设为 `["/absolute/path/to/flyoon-mcp/src/cli.mjs"]`。如果桌面端找不到 `node` 或 `npx`，请填写可执行文件的绝对路径。
 
 ### Agent Skill
 
@@ -79,39 +80,26 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 
 ## 可选的完整目录访问权限
 
-在[飞云个人中心](https://flyoon.io/me#api-tokens)生成权限为 `catalog:read` 的只读令牌。请勿将令牌提交到版本库或填入提示词、工具参数。切勿在 Shell 命令参数中展开令牌，以免其他进程读取。
+在[飞云个人中心](https://flyoon.io/me#api-tokens)生成权限为 `catalog:read` 的只读令牌。请勿将令牌提交到版本库或填入提示词、工具参数，切勿在 Shell 命令参数中展开明文令牌，避免令牌进入命令历史或被其他进程读取。
 
-**Claude Code** 启动前设置环境变量 `FLYOON_API_TOKEN`。在项目的 `.mcp.json` 中任选以下一种配置替代访客配置，保留变量引用，由 [Claude Code 自动展开](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)。
+启动客户端前先设置环境变量 `FLYOON_API_TOKEN`，再运行对应 CLI 命令（单引号保留 `${FLYOON_API_TOKEN}` 占位符）：
 
-**远程 MCP**
+```sh
+# Claude Code（远程 HTTP / 本地 stdio）
+claude mcp add --transport http --scope project flyoon https://flyoon.io/mcp --header 'Authorization: Bearer ${FLYOON_API_TOKEN}'
+claude mcp add --transport stdio --scope project flyoon-mcp -e 'FLYOON_API_TOKEN=${FLYOON_API_TOKEN}' -- npx -y flyoon-mcp
 
-```json
-{
-  "mcpServers": {
-    "flyoon": {
-      "type": "http",
-      "url": "https://flyoon.io/mcp",
-      "headers": { "Authorization": "Bearer ${FLYOON_API_TOKEN}" }
-    }
-  }
-}
+# Codex CLI（远程 HTTP，仅保存变量名；本地 stdio 请在 ~/.codex/config.toml 中使用 env_vars）
+codex mcp add flyoon --url https://flyoon.io/mcp --bearer-token-env-var FLYOON_API_TOKEN
+
+# Pi（远程 HTTP / 本地 stdio）
+pi mcp add flyoon --url https://flyoon.io/mcp --bearer-token-env-var FLYOON_API_TOKEN
+pi mcp add flyoon-mcp --env 'FLYOON_API_TOKEN=${FLYOON_API_TOKEN}' -- npx -y flyoon-mcp
 ```
 
-**本地 stdio**
+Cursor、VS Code、Claude Desktop、OpenCode、Gemini CLI、OMP、Antigravity、Windsurf、Zed 等其他客户端的令牌配置，请前往[接入指南](https://flyoon.io/docs/mcp)切换查看。
 
-```json
-{
-  "mcpServers": {
-    "flyoon-mcp": {
-      "command": "npx",
-      "args": ["-y", "flyoon-mcp"],
-      "env": { "FLYOON_API_TOKEN": "${FLYOON_API_TOKEN}" }
-    }
-  }
-}
-```
-
-**Claude Desktop 或 Cursor（本地 stdio）** 在本机私有配置中，将下面的 `env` 与 `command`、`args` 放在同一层。替换令牌占位符后重启客户端。两个变量均可省略，省略时使用默认值。
+**Claude Desktop 或私有本地 stdio 配置** 在本机私有配置文件中，将下面的 `env` 与 `command`、`args` 放在同一层，替换令牌占位符后重启客户端。两个变量均可省略，省略时使用默认值。
 
 ```json
 {
@@ -122,12 +110,12 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 }
 ```
 
-| | 访客 | 配置令牌后 |
+| 对比项 | 访客预览（免登录） | 只读 PAT（`catalog:read`） |
 | --- | --- | --- |
-| `search_plans` | 最多 10 条，仅限 `offset: 0` | 默认 20 条，`limit` 可设为 1–100，`offset` 可设为 0–2000 |
-| `get_vendor_profile` | 公开 Markdown 预览，套餐和评价各最多 10 条 | 默认仍返回预览，`full: true` 返回含全部套餐、事件和评价的 JSON |
-| 本地默认每分钟请求数 | 30 | 55 |
-| 飞云请求上限 | 目录读取每分钟 40 次，筛选搜索另限每分钟 15 次、每 10 分钟 40 次 | 同一账号的所有令牌共享每分钟 60 次、每小时 600 次的配额 |
+| 数据范围 | `search_plans` 最多 10 条预览（仅 `offset: 0`）；`get_vendor_profile` 返回 Markdown 摘要（套餐与评价各前 10 条） | `search_plans` 支持完整翻页（默认 20 条，`limit` 1–100，`offset` 上限 2,000）；`get_vendor_profile` 支持 `full: true` 返回完整 JSON 档案 |
+| 调用配额 | 免费体验限流，适合轻量试用 | 账号级独立配额：每分钟 60 次、每小时 600 次（同一账号下所有令牌共享） |
+| 配置方式 | 无需配置，添加端点即可使用 | HTTP 请求头传 `Authorization: Bearer <token>`，本地 stdio 设置 `FLYOON_API_TOKEN` |
+| 本地 stdio 默认节流 | `FLYOON_MAX_RPM` 默认 30（可设 1–120） | `FLYOON_MAX_RPM` 默认 55（可设 1–120） |
 
 ## 工具
 
@@ -155,7 +143,7 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 
 ## 隐私与限制
 
-远程客户端会将 MCP 请求及已配置的 Authorization 请求头发送到 `https://flyoon.io/mcp`。以下说明适用于本地 stdio。
+远程客户端会将 MCP 请求及已配置的 Authorization 请求头发送到 `https://flyoon.io/mcp`。托管服务同时具备基础防滥用保护；触发限流时请按 HTTP `Retry-After` 或 MCP 工具错误提示中的等待秒数重试。以下说明适用于本地 stdio。
 
 服务仅向飞云发送 HTTPS GET 请求。搜索词、套餐筛选条件和页面标识会发送给飞云，目录汇总筛选在本地完成。只有 `search_plans` 和完整商家档案请求会向 `api.flyoon.io` 发送 Bearer 令牌。公开 Markdown 和 `catalog-index` 请求始终匿名。每个进程在内存中缓存公开目录和最多 64 个 Markdown 地址，有效期 60 秒。套餐查询和完整商家档案均不缓存。
 

@@ -8,13 +8,23 @@ Query VPS prices, stock, routes and provider trust records with read-only tools.
 
 ### Remote MCP (Streamable HTTP, no Node.js required)
 
-For Claude Code, run this in your terminal.
+Run one command for your CLI client — or open the interactive [Setup guide](https://flyoon.io/en/docs/mcp) for one-click install buttons (Cursor, VS Code, Claude Desktop, LM Studio) and copy-ready snippets for 19 clients (including OMP, OpenCode, Gemini CLI, Antigravity, Windsurf, Zed, Kiro, fx, ChatGPT, Warp, v0, and Replit).
 
 ```sh
+# Claude Code
 claude mcp add --transport http flyoon https://flyoon.io/mcp
+
+# Codex CLI
+codex mcp add flyoon --url https://flyoon.io/mcp
+
+# Pi
+pi mcp add flyoon --url https://flyoon.io/mcp
+
+# VS Code
+code --add-mcp '{"name":"flyoon","type":"http","url":"https://flyoon.io/mcp"}'
 ```
 
-For Cursor and other clients that accept `mcpServers` and `url`, use this configuration.
+For Cursor and other clients that read `mcpServers` JSON manually:
 
 ```json
 {
@@ -26,24 +36,28 @@ For Cursor and other clients that accept `mcpServers` and `url`, use this config
 }
 ```
 
-In Claude Code’s `.mcp.json`, add `"type": "http"` alongside `url`. In [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)’s `.vscode/mcp.json`, use the top-level key `servers` and set `"type": "http"`. If Windsurf expects `serverUrl`, use that key in place of `url`.
+In Claude Code’s `.mcp.json`, add `"type": "http"` alongside `url`. In [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)’s `.vscode/mcp.json`, use the top-level key `servers` and set `"type": "http"`. Windsurf uses `serverUrl` and Gemini CLI uses `httpUrl` in place of `url`.
 
-Optionally set the client header `Authorization: Bearer <your-read-only-token>` for plan pagination and `get_vendor_profile` with `full: true`. Both modes share the same account limits of 60/min and 600/hour. Keep tokens out of URLs, prompts and version control.
+Optionally send `Authorization: Bearer <token>` for full plan pagination and `get_vendor_profile` with `full: true`. Remote and local stdio share the same account quota (60 requests/min and 600/hour). Keep tokens out of URLs, prompts and version control.
 
 ### Local stdio (Node.js 22+)
 
-From a local checkout, run `node src/cli.mjs --version` to check the installation. No build or `npm install` is needed. The client starts the server and communicates over stdin/stdout using MCP `2025-03-26` or `2024-11-05`.
-
-**[Claude Code](https://code.claude.com/docs/en/mcp) or [Codex CLI](https://developers.openai.com/codex/mcp/)** — run the matching command from the repository root.
+Run the published package directly via `npx -y flyoon-mcp` (listed on [npm](https://www.npmjs.com/package/flyoon-mcp) and the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=flyoon)). The client starts the server and communicates over stdin/stdout using MCP `2025-03-26` or `2024-11-05`.
 
 ```sh
-claude mcp add --transport stdio flyoon-mcp -- node "$PWD/src/cli.mjs"
-codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
+# Claude Code
+claude mcp add --transport stdio flyoon-mcp -- npx -y flyoon-mcp
+
+# Codex CLI (underscore avoids hyphenated server-name issues)
+codex mcp add flyoon_mcp -- npx -y flyoon-mcp
+
+# Pi
+pi mcp add flyoon-mcp -- npx -y flyoon-mcp
 ```
 
-**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) or [Cursor](https://cursor.com/docs/context/mcp)** — merge this entry into Claude Desktop’s `claude_desktop_config.json` (Settings → Developer → Edit Config) or Cursor’s `.cursor/mcp.json`. Choose one configuration and restart the client.
+From a local checkout, run `node src/cli.mjs --version` to check the installation (no build or `npm install` needed), and replace `npx -y flyoon-mcp` with `node "$PWD/src/cli.mjs"`.
 
-**npm** — run directly with `npx -y flyoon-mcp` (published on [npm](https://www.npmjs.com/package/flyoon-mcp) and the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=flyoon)).
+**[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) or [Cursor](https://cursor.com/docs/context/mcp)** — merge this entry into `claude_desktop_config.json` (Settings → Developer → Edit Config) or `.cursor/mcp.json`, then restart the client.
 
 ```json
 {
@@ -56,20 +70,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 }
 ```
 
-**Local checkout** — replace the path with the absolute path to your checkout.
-
-```json
-{
-  "mcpServers": {
-    "flyoon-mcp": {
-      "command": "node",
-      "args": ["/absolute/path/to/flyoon-mcp/src/cli.mjs"]
-    }
-  }
-}
-```
-
-For Windsurf, Antigravity or another stdio client, use the same command and arguments. If the app can't locate `node` or `npx`, use the executable’s absolute path.
+For a local checkout in JSON config, use `"command": "node"` and `"args": ["/absolute/path/to/flyoon-mcp/src/cli.mjs"]`. If a desktop app cannot locate `node` or `npx`, specify the executable’s absolute path.
 
 ### Agent Skill
 
@@ -79,39 +80,26 @@ Try asking “Compare BandwagonHost and DMIT for CN2 GIA. Cite the plans, distin
 
 ## Optional full catalog access
 
-Generate a read-only `catalog:read` token at [Flyoon account settings](https://flyoon.io/me#api-tokens). Keep it out of version control, prompts and tool arguments. Never expand secrets into shell command arguments because other processes may see them.
+Generate a read-only `catalog:read` token at [Flyoon account settings](https://flyoon.io/me#api-tokens). Keep it out of version control, prompts and tool arguments, and never expand literal tokens into shell command arguments or history.
 
-**Claude Code** — set `FLYOON_API_TOKEN` in the environment before launch. Replace the guest setup with one of these project `.mcp.json` entries. Leave the variable reference intact for [Claude Code to expand](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json).
+Set `FLYOON_API_TOKEN` in your environment before launching the client, then run the command for your CLI (single quotes keep `${FLYOON_API_TOKEN}` literal in config):
 
-**Remote MCP**
+```sh
+# Claude Code (remote HTTP / local stdio)
+claude mcp add --transport http --scope project flyoon https://flyoon.io/mcp --header 'Authorization: Bearer ${FLYOON_API_TOKEN}'
+claude mcp add --transport stdio --scope project flyoon-mcp -e 'FLYOON_API_TOKEN=${FLYOON_API_TOKEN}' -- npx -y flyoon-mcp
 
-```json
-{
-  "mcpServers": {
-    "flyoon": {
-      "type": "http",
-      "url": "https://flyoon.io/mcp",
-      "headers": { "Authorization": "Bearer ${FLYOON_API_TOKEN}" }
-    }
-  }
-}
+# Codex CLI (remote HTTP — stores only the variable name; for stdio use env_vars in ~/.codex/config.toml)
+codex mcp add flyoon --url https://flyoon.io/mcp --bearer-token-env-var FLYOON_API_TOKEN
+
+# Pi (remote HTTP / local stdio)
+pi mcp add flyoon --url https://flyoon.io/mcp --bearer-token-env-var FLYOON_API_TOKEN
+pi mcp add flyoon-mcp --env 'FLYOON_API_TOKEN=${FLYOON_API_TOKEN}' -- npx -y flyoon-mcp
 ```
 
-**Local stdio**
+For other clients (Cursor, VS Code, Claude Desktop, OpenCode, Gemini CLI, OMP, Antigravity, Windsurf, Zed), see the token-ready snippets on the [Setup guide](https://flyoon.io/en/docs/mcp).
 
-```json
-{
-  "mcpServers": {
-    "flyoon-mcp": {
-      "command": "npx",
-      "args": ["-y", "flyoon-mcp"],
-      "env": { "FLYOON_API_TOKEN": "${FLYOON_API_TOKEN}" }
-    }
-  }
-}
-```
-
-**Claude Desktop or Cursor (local stdio)** — add this `env` block alongside `command` and `args` in your private server configuration. Replace the placeholder locally and restart the client. Omit either variable to use its default.
+**Claude Desktop or private local stdio config** — add this `env` block alongside `command` and `args` in your private local config file and restart the client. Omit either variable to use its default.
 
 ```json
 {
@@ -122,12 +110,12 @@ Generate a read-only `catalog:read` token at [Flyoon account settings](https://f
 }
 ```
 
-| | Guest | With token |
+| Access | Guest preview (no sign-in) | Read-only PAT (`catalog:read`) |
 | --- | --- | --- |
-| `search_plans` | Up to 10 results, `offset: 0` only | 20 by default, `limit` 1–100, `offset` 0–2000 |
-| `get_vendor_profile` | Public Markdown preview, up to 10 plans and 10 reviews | Same preview by default. `full: true` returns all plans, events and reviews as JSON |
-| Default local requests/minute | 30 | 55 |
-| Flyoon request limits | Catalog reads 40/min. Filtered searches also limited to 15/min and 40 per 10 minutes | 60/min and 600/hour shared across all tokens on the account |
+| Data coverage | `search_plans` up to 10 results (`offset: 0` only); `get_vendor_profile` returns a Markdown summary (up to 10 plans and 10 reviews) | Full `search_plans` pagination (20 by default, `limit` 1–100, up to `offset` 2,000); `get_vendor_profile` with `full: true` returns complete JSON |
+| Rate limits | Free preview limits for light testing | Account-level quota: 60 requests/min and 600/hour (shared across your tokens) |
+| How to authenticate | No setup required | Send `Authorization: Bearer <token>` over HTTP, or set `FLYOON_API_TOKEN` for local stdio |
+| Default local stdio pacing | `FLYOON_MAX_RPM` defaults to 30 (1–120) | `FLYOON_MAX_RPM` defaults to 55 (1–120) |
 
 ## Tools
 
@@ -155,7 +143,7 @@ All `get_catalog_summary` arguments are optional. `line` and `region` filter the
 
 ## Privacy and limits
 
-Remote clients send MCP requests and any configured Authorization header to `https://flyoon.io/mcp`. The following details apply to local stdio.
+Remote clients send MCP requests and any configured Authorization header to `https://flyoon.io/mcp`. The hosted endpoint also enforces baseline abuse protection. When rate limited, wait the retry delay returned in HTTP `Retry-After` or the MCP tool error before retrying. The following details apply to local stdio.
 
 The server sends only HTTPS GET requests to Flyoon. Search terms, plan filters and slugs go to Flyoon. Summary filters run locally. Only `search_plans` and full vendor requests send a Bearer token to `api.flyoon.io`. Public Markdown and `catalog-index` never receive credentials. Each process caches the public index and up to 64 Markdown URLs for 60 seconds. Plan searches and full profiles are uncached.
 
