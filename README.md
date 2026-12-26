@@ -1,6 +1,6 @@
 # Flyoon MCP
 
-[简体中文](README.zh-CN.md) · [Flyoon](https://flyoon.io) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) · [VPS directory](https://github.com/flyoon-io/vps-directory) · [Telegram](https://t.me/FlyoonOfficial)
+[简体中文](README.zh-CN.md) · [Flyoon](https://flyoon.io) · [Setup guide](https://flyoon.io/en/docs/mcp) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp) · [VPS directory](https://github.com/flyoon-io/vps-directory) · [Telegram](https://t.me/FlyoonOfficial)
 
 Query VPS prices, stock, routes and provider trust records with read-only tools. Connect over Streamable HTTP at `https://flyoon.io/mcp` or run the zero-dependency local stdio server with `npx -y flyoon-mcp`. Both support guest previews without a token.
 
@@ -43,7 +43,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 
 **[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) or [Cursor](https://cursor.com/docs/context/mcp)** — merge this entry into Claude Desktop’s `claude_desktop_config.json` (Settings → Developer → Edit Config) or Cursor’s `.cursor/mcp.json`. Choose one configuration and restart the client.
 
-**npm** — run directly with `npx -y flyoon-mcp` (published on [npm](https://www.npmjs.com/package/flyoon-mcp) and the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=flyoon)).
+**npm** — run directly with `npx -y flyoon-mcp` (published on [npm](https://www.npmjs.com/package/flyoon-mcp) and the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=flyoon)).
 
 ```json
 {
@@ -79,7 +79,7 @@ Try asking “Compare BandwagonHost and DMIT for CN2 GIA. Cite the plans, distin
 
 ## Optional full catalog access
 
-Generate a read-only `catalog:read` token at [Flyoon account settings](https://flyoon.io/me). Keep it out of version control, prompts and tool arguments. Never expand secrets into shell command arguments because other processes may see them.
+Generate a read-only `catalog:read` token at [Flyoon account settings](https://flyoon.io/me#api-tokens). Keep it out of version control, prompts and tool arguments. Never expand secrets into shell command arguments because other processes may see them.
 
 **Claude Code** — set `FLYOON_API_TOKEN` in the environment before launch. Replace the guest setup with one of these project `.mcp.json` entries. Leave the variable reference intact for [Claude Code to expand](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json).
 
@@ -165,6 +165,7 @@ Requests time out after 15 seconds and never follow redirects. Markdown is trunc
 
 ## Try on Glama
 
-Browse the server's tools, inspect its quality score, or test it online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Flyoon MCP Glama listing](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp).
+Browse the hosted connector's tools and endpoint health on the [Flyoon MCP Glama Connector](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp), or inspect the package score and test it online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Flyoon MCP Glama Server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp).
 
+[![Flyoon MCP connector](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp)
 [![flyoon-mcp MCP server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp)

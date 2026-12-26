@@ -1,6 +1,6 @@
 # Flyoon MCP
 
-[English](README.md) · [飞云](https://flyoon.io) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) · [VPS 商家目录](https://github.com/flyoon-io/vps-directory) · [Telegram 频道](https://t.me/FlyoonOfficial)
+[English](README.md) · [飞云](https://flyoon.io) · [接入指南](https://flyoon.io/docs/mcp) · [npm](https://www.npmjs.com/package/flyoon-mcp) · [Glama](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp) · [VPS 商家目录](https://github.com/flyoon-io/vps-directory) · [Telegram 频道](https://t.me/FlyoonOfficial)
 
 让 AI 助手只读查询 VPS 价格、库存、网络线路和商家信用记录。可通过 Streamable HTTP 连接 `https://flyoon.io/mcp`，也可用 `npx -y flyoon-mcp` 在本地运行零第三方依赖的 stdio 服务。两种方式均可免令牌预览。
 
@@ -43,7 +43,7 @@ codex mcp add flyoon-mcp -- node "$PWD/src/cli.mjs"
 
 **[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 或 [Cursor](https://cursor.com/docs/context/mcp)** 将下方配置合并到 Claude Desktop 的 `claude_desktop_config.json`（设置 → 开发者 → 编辑配置）或 Cursor 的 `.cursor/mcp.json`。任选一种配置，保存后重启客户端。
 
-**npm** 直接使用 `npx -y flyoon-mcp` 启动（已上架 [npm](https://www.npmjs.com/package/flyoon-mcp) 与 [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=flyoon)）。
+**npm** 直接使用 `npx -y flyoon-mcp` 启动（已上架 [npm](https://www.npmjs.com/package/flyoon-mcp) 与 [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=flyoon)）。
 
 ```json
 {
@@ -79,7 +79,7 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 
 ## 可选的完整目录访问权限
 
-在[飞云个人中心](https://flyoon.io/me)生成权限为 `catalog:read` 的只读令牌。请勿将令牌提交到版本库或填入提示词、工具参数。切勿在 Shell 命令参数中展开令牌，以免其他进程读取。
+在[飞云个人中心](https://flyoon.io/me#api-tokens)生成权限为 `catalog:read` 的只读令牌。请勿将令牌提交到版本库或填入提示词、工具参数。切勿在 Shell 命令参数中展开令牌，以免其他进程读取。
 
 **Claude Code** 启动前设置环境变量 `FLYOON_API_TOKEN`。在项目的 `.mcp.json` 中任选以下一种配置替代访客配置，保留变量引用，由 [Claude Code 自动展开](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)。
 
@@ -165,6 +165,7 @@ Windsurf、Antigravity 等支持 stdio 的客户端也可使用相同的命令�
 
 ## 在 Glama 在线查看与体验
 
-你可以在 [Flyoon MCP 的 Glama 页面](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) 浏览全部工具定义、查看质量评分，或直接使用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线测试。
+你可以在 [Flyoon MCP Glama Connector](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp) 查看远程连接器的工具定义与在线健康状态，或在 [Flyoon MCP Glama Server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp) 浏览质量评分并使用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线测试。
 
+[![Flyoon MCP connector](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp)
 [![flyoon-mcp MCP server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp)

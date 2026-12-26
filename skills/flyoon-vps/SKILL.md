@@ -21,7 +21,7 @@ Without MCP, fetch `https://flyoon.io/.well-known/search?q=<URL-encoded query>` 
 
 ## Access and rate limits
 
-Guest previews need no token. Local cache hits cost no quota. For full access, tell the user to create a read-only `catalog:read` token at [Flyoon](https://flyoon.io/me) and configure the optional `Authorization: Bearer <token>` header for HTTP or `FLYOON_API_TOKEN` for stdio in private client settings. Never ask for the token in chat or pass it in tool arguments.
+Guest previews need no token. Local cache hits cost no quota. For full access, tell the user to create a read-only `catalog:read` token at [Flyoon](https://flyoon.io/me#api-tokens) and configure the optional `Authorization: Bearer <token>` header for HTTP or `FLYOON_API_TOKEN` for stdio in private client settings. Never ask for the token in chat or pass it in tool arguments.
 
 Flyoon limits guest catalog reads to 40/min. Filtered guest searches also count against limits of 15/min and 40 per 10 minutes. All tokens on the same account share 60/min and 600/hour. On a local limit or HTTP 429, wait the reported seconds before retrying and avoid retry loops.
 
