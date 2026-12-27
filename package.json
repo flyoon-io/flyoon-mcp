@@ -1,6 +1,6 @@
 {
   "name": "flyoon-mcp",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "license": "MIT",
   "description": "Read-only Flyoon MCP for VPS pricing, stock, routes and provider trust data. Use local stdio or Streamable HTTP at https://flyoon.io/mcp.",

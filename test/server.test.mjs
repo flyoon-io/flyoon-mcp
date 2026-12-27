@@ -100,7 +100,7 @@ test("negotiates both versions or falls back to March 2025 only once per server"
     const request = message("initialize", { ...init, protocolVersion });
     assert.deepEqual((await server.handleMessage(request)).result, {
       protocolVersion: protocolVersion === "2024-11-05" ? protocolVersion : "2025-03-26",
-      capabilities: { tools: {}, resources: {} }, serverInfo: { name: "flyoon-mcp", version: "0.2.1" },
+      capabilities: { tools: {}, resources: {} }, serverInfo: { name: "flyoon-mcp", version: "0.2.2" },
     });
     assert.equal((await server.handleMessage(request)).error.code, -32600);
   }
