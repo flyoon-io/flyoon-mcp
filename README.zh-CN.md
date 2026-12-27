@@ -128,7 +128,7 @@ Cursor、VS Code、Claude Desktop、OpenCode、Gemini CLI、OMP、Antigravity、
 | `get_topic_guide` | `{"slug":"cn2-gia"}` | 线路或地区选购指南 |
 | `compare_vendors` | `{"vendorA":"dmit","vendorB":"bandwagonhost"}` | 两家商家的横向对比 |
 
-`search_plans` 的筛选条件均可省略。可将 `q`、`vendor_slug`、`region`、`datacenter`、`line` 与库存、IP、线路优化、价格、硬件、流量及商家信用条件组合使用。例如，`min_ram_mb: 2048`、`min_rating: 4` 和 `exclude_ownership_changed: true` 会同时作用于同一批套餐。美元价格请使用 JSON 数字。
+`search_plans` 的筛选条件均可省略。例如，`{"region":"JP,HK,US-West","ddos_protected":true,"price_mode":"original"}` 会查询这三个地区中具备 DDoS 防护的套餐。`price_mode` 默认为 `"discounted"`，按已核实的优惠价排序和筛选价格区间。设为 `"original"` 时使用原价。美元价格请使用 JSON 数字。
 
 若 `authenticated` 和 `has_more` 均为 `true`，保持筛选条件不变，将 `offset` 加上本页实际返回的条数即可翻页。遇到空页或下一页的 `offset` 将超过 2000 时停止翻页。
 
@@ -145,11 +145,13 @@ Cursor、VS Code、Claude Desktop、OpenCode、Gemini CLI、OMP、Antigravity、
 
 远程客户端会将 MCP 请求及已配置的 Authorization 请求头发送到 `https://flyoon.io/mcp`。托管服务同时具备基础防滥用保护；触发限流时请按 HTTP `Retry-After` 或 MCP 工具错误提示中的等待秒数重试。以下说明适用于本地 stdio。
 
-服务仅向飞云发送 HTTPS GET 请求。搜索词、套餐筛选条件和页面标识会发送给飞云，目录汇总筛选在本地完成。只有 `search_plans` 和完整商家档案请求会向 `api.flyoon.io` 发送 Bearer 令牌。公开 Markdown 和 `catalog-index` 请求始终匿名。每个进程在内存中缓存公开目录和最多 64 个 Markdown 地址，有效期 60 秒。套餐查询和完整商家档案均不缓存。
+本地 stdio 服务只向 `https://flyoon.io/mcp` 发送 HTTPS POST 请求，以 JSON-RPC 2.0 调用工具和读取资源。飞云会收到搜索词、页面标识和筛选条件，包括目录汇总的筛选条件。配置 `FLYOON_API_TOKEN` 后，仅 `search_plans` 和设置了 `full: true` 的 `get_vendor_profile` 会携带 `Authorization: Bearer <token>` 请求头。套餐查询和完整商家档案均不缓存，访客查询套餐时也一样。
+
+其他工具和两项资源始终匿名访问。每个进程在内存中缓存结果 60 秒，并将相同的并发请求合并为一次。目录索引单独缓存。文本缓存最多保留 64 条结果，优先淘汰最久未使用的条目。
 
 `FLYOON_MAX_RPM` 可设为 1–120 的整数。每个进程按最近 60 秒内实际发出的请求数滚动限流。达到本地上限或收到 HTTP 429 时，请按提示等待后再试。收到 429 后，所有上游请求共用 `Retry-After` 指定的冷却时间，最长 3600 秒，缺失或无效时为 10 秒。冷却期间仍可读取缓存，命中缓存不占配额。
 
-每次请求限时 15 秒，不跟随重定向。Markdown 超过 128 KiB 时会截断并注明。公开目录上限为 512 KiB，套餐 JSON 和单行输入上限均为 1 MiB。若完整商家档案的 JSON 超过 2 MiB，请省略 `full` 获取摘要，再用 `search_plans` 按 `vendor_slug` 分页查询套餐。执行 `node --test test/server.test.mjs` 即可离线测试。
+每次请求限时 15 秒，不跟随重定向。公开工具和资源的响应上限为 512 KiB，套餐查询为 1.5 MiB，完整商家档案为 2.5 MiB。上限按整个 JSON-RPC 响应计算，超限时报错。若完整档案过大，请省略 `full` 获取摘要，再用 `search_plans` 按 `vendor_slug` 分页查询套餐。stdio 单行输入上限为 1 MiB。执行 `npm test` 即可离线测试。
 
 ## 在 Glama 在线查看与体验
 

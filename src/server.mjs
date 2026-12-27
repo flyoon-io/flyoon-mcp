@@ -19,7 +19,7 @@ const tools = [
   }),
   tool("get_catalog_summary", "List vendor and topic slugs, starting prices and trust data as JSON. Line and region filters narrow their own lists independently of vendors. Totals cover the whole catalog.", {
     line: { type: "string", minLength: 1, maxLength: 64, description: "Network line key, e.g. cn2-gia." },
-    region: { type: "string", minLength: 1, maxLength: 64, description: "Region key, e.g. US-West or JP." },
+    region: planProperties.region,
     ownershipUnchangedOnly: { type: "boolean", default: false, description: "Only vendors with no reported ownership change." },
     vendorQuery: { type: "string", minLength: 1, maxLength: 100, description: "Substring of vendor slug, name or parent name." },
     limit: { type: "integer", minimum: 1, maximum: 100, default: 20, description: "Maximum vendors to return." },

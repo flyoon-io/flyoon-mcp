@@ -128,7 +128,7 @@ For other clients (Cursor, VS Code, Claude Desktop, OpenCode, Gemini CLI, OMP, A
 | `get_topic_guide` | `{"slug":"cn2-gia"}` | Route or region guide |
 | `compare_vendors` | `{"vendorA":"dmit","vendorB":"bandwagonhost"}` | Head-to-head comparison |
 
-All `search_plans` filters are optional. Combine `q`, `vendor_slug`, `region`, `datacenter` and `line` with stock, IP, routing, price, hardware, traffic and vendor trust filters. For example, `min_ram_mb: 2048`, `min_rating: 4` and `exclude_ownership_changed: true` narrow the same set of plans. Use JSON numbers for USD prices.
+All `search_plans` filters are optional. For example, `{"region":"JP,HK,US-West","ddos_protected":true,"price_mode":"original"}` selects plans with DDoS protection in any of three regions. The default `price_mode` is `"discounted"`, which uses verified post-promotion prices for sorting and price bounds. Choose `"original"` to use list prices. Use JSON numbers for USD prices.
 
 When `authenticated` and `has_more` are both true, keep the filters and advance `offset` by the number of items returned. Stop on an empty page or before the next `offset` exceeds 2000.
 
@@ -145,11 +145,13 @@ All `get_catalog_summary` arguments are optional. `line` and `region` filter the
 
 Remote clients send MCP requests and any configured Authorization header to `https://flyoon.io/mcp`. The hosted endpoint also enforces baseline abuse protection. When rate limited, wait the retry delay returned in HTTP `Retry-After` or the MCP tool error before retrying. The following details apply to local stdio.
 
-The server sends only HTTPS GET requests to Flyoon. Search terms, plan filters and slugs go to Flyoon. Summary filters run locally. Only `search_plans` and full vendor requests send a Bearer token to `api.flyoon.io`. Public Markdown and `catalog-index` never receive credentials. Each process caches the public index and up to 64 Markdown URLs for 60 seconds. Plan searches and full profiles are uncached.
+The local stdio server sends tool calls and resource reads exclusively to `https://flyoon.io/mcp` as JSON-RPC 2.0 requests over HTTPS POST. Flyoon receives search terms, slugs and filters, including catalog summary filters. With `FLYOON_API_TOKEN` set, the server sends `Authorization: Bearer <token>` only for `search_plans` and `get_vendor_profile` with `full: true`. These calls are never cached, even for guest plan searches.
+
+All other tool calls and both resources are anonymous. Each process caches their results in memory for 60 seconds and shares one request across concurrent identical reads. The catalog index has its own cache. The text cache holds up to 64 results and evicts the least recently used first.
 
 `FLYOON_MAX_RPM` accepts an integer from 1 to 120. Each process limits outgoing requests in a rolling 60-second window. On a local limit or HTTP 429, wait as instructed before retrying. Flyoon’s `Retry-After` sets a shared cooldown of up to 3600 seconds, defaulting to 10 if missing or invalid. Cache hits remain available and cost no quota.
 
-Requests time out after 15 seconds and never follow redirects. Markdown is truncated with a notice at 128 KiB. The public index is limited to 512 KiB. Plan JSON and input lines are each limited to 1 MiB. If full vendor JSON exceeds 2 MiB, omit `full` for the summary and page through `search_plans` with `vendor_slug`. Run `node --test test/server.test.mjs` for the offline suite.
+Requests time out after 15 seconds and never follow redirects. The server rejects JSON-RPC responses larger than 512 KiB for public tools and resources, 1.5 MiB for plan searches or 2.5 MiB for full vendor profiles. These limits include the JSON-RPC envelope. If a full profile is too large, omit `full` and page through `search_plans` with `vendor_slug`. Each stdio input line is limited to 1 MiB. Run `npm test` for the offline suite.
 
 ## Try on Glama
 

@@ -1,7 +1,6 @@
 class FlyoonError extends Error {}
 
-const web = "https://flyoon.io";
-const api = "https://api.flyoon.io";
+const endpoint = "https://flyoon.io/mcp";
 
 function text(value, name, max) {
   const trimmed = typeof value === "string" ? value.trim() : "";
@@ -21,7 +20,13 @@ function slugOf(value) {
   return slug;
 }
 
-const topicSlug = key => key.toLowerCase().replace(/[-_\s]+/g, "-");
+function regionList(value) {
+  const parts = text(value, "region", planProperties.region.maxLength).split(",").map(part => part.trim());
+  if (parts.length > 64 || parts.some(part => !part || Buffer.byteLength(part) > 32)) {
+    throw new FlyoonError("region must contain 1–64 comma-separated region codes of up to 32 bytes each.");
+  }
+  return parts.join(",");
+}
 
 const shortText = { type: "string", minLength: 1, maxLength: 64 };
 const flag = { type: "boolean" };
@@ -31,16 +36,21 @@ const price = { type: "number", minimum: 0, maximum: 1_000_000_000 };
 export const planProperties = {
   q: shortText,
   vendor_slug: { ...shortText, pattern: slugPattern.source },
-  region: shortText,
+  region: { type: "string", minLength: 1, maxLength: 2111, description: "Region code or comma-separated list, e.g. JP or JP,HK,US-West." },
   datacenter: shortText,
   line: { ...shortText, description: "Network line, e.g. cn2-gia or CN2_GIA." },
   china_optimized: flag,
   native_ip: flag,
   streaming_unlock: flag,
   residential_ip: flag,
+  ddos_protected: flag,
   in_stock: flag,
   exclude_out_of_stock: flag,
   exclude_ownership_changed: flag,
+  price_mode: {
+    type: "string", enum: ["discounted", "original"], default: "discounted",
+    description: "Use verified post-promo discounted prices (default) or original list prices for sorting and price bounds.",
+  },
   min_price_usd: price,
   max_price_usd: price,
   min_vcpu: minimum,
@@ -59,6 +69,7 @@ export const planProperties = {
 function planValue(name, value) {
   const rule = planProperties[name];
   if (name === "vendor_slug") return slugOf(value);
+  if (name === "region") return regionList(value);
   if (rule.enum) {
     if (!rule.enum.includes(value)) throw new FlyoonError(name + " must be one of " + rule.enum.join(", ") + ".");
   } else if (rule.type === "string") {
@@ -72,29 +83,22 @@ function planValue(name, value) {
     }
   } else if (!Number.isFinite(value) || value < rule.minimum || value > rule.maximum) {
     throw new FlyoonError(`${name} must be a number from ${rule.minimum} to ${rule.maximum}.`);
-  } else if (rule === price) {
-    return (value || 0).toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 15 });
   }
   return value;
 }
 
-async function readBody(body, jsonKiB) {
+async function readBody(body, maxBytes) {
   if (!body) return "";
   const decoder = new TextDecoder();
-  let remaining = (jsonKiB || 128) * 1024;
+  let remaining = maxBytes;
   let result = "";
-  // Exiting the loop cancels the stream. Leave a partial UTF-8 character buffered on truncation.
   for await (const chunk of body) {
-    result += decoder.decode(chunk.subarray(0, remaining), { stream: true });
     remaining -= chunk.byteLength;
     if (remaining < 0) {
-      if (jsonKiB === 512) throw new FlyoonError("Flyoon catalog exceeds 512 KiB.");
-      if (jsonKiB === 1024) throw new FlyoonError("Flyoon plans response exceeds 1 MiB.");
-      if (jsonKiB === 2048) {
-        throw new FlyoonError("Full vendor JSON exceeds 2 MiB. Call get_vendor_profile without full for the summary, and use search_plans with vendor_slug for paginated plans.");
-      }
-      return result + "\n\n[Truncated at 128 KiB.]";
+      const limit = maxBytes === 512 * 1024 ? "512 KiB" : `${maxBytes / 1024 / 1024} MiB`;
+      throw new FlyoonError(`Flyoon MCP response exceeds ${limit}.`);
     }
+    result += decoder.decode(chunk, { stream: true });
   }
   return result + decoder.decode();
 }
@@ -129,7 +133,9 @@ export function createFlyoonClient({
 
   const requestTimestamps = [];
   let cooldownUntil = 0;
-  const markdown = new Map();
+  let nextId = 1;
+  const textCache = new Map();
+  const catalogCache = new Map();
   const inFlight = new Map();
 
   function assertNoCredential(args) {
@@ -144,7 +150,7 @@ export function createFlyoonClient({
     if (upstream429 || time < cooldownUntil) {
       const seconds = Math.ceil(Math.max(cooldownUntil - time, localWait) / 1000);
       const wait = seconds ? `Wait ${seconds}s before retrying.` : "Retry shortly.";
-      const hint = authToken ? "" : " Set a read-only FLYOON_API_TOKEN from https://flyoon.io/me for higher limits.";
+      const hint = authToken ? "" : " Set a read-only FLYOON_API_TOKEN from https://flyoon.io/me#api-tokens for higher limits.";
       throw new FlyoonError(`Rate limited by Flyoon. ${wait}${hint}`);
     }
     if (localWait) {
@@ -153,40 +159,83 @@ export function createFlyoonClient({
     }
   }
 
-  async function request(url, options = {}) {
-    if (options.auth || options.jsonKiB) return fetchBody(url, options);
-    const hit = markdown.get(url);
-    if (hit && now() < hit.expiresAt) return hit.body;
-    if (inFlight.has(url)) return inFlight.get(url);
+  async function request(params) {
+    const plans = params.name === "search_plans";
+    const full = params.name === "get_vendor_profile" && params.arguments.full === true;
+    if (plans || full) return post(params, (plans ? 1.5 : 2.5) * 1024 * 1024, authToken);
 
-    const pending = fetchBody(url, options);
-    inFlight.set(url, pending);
+    const cache = params.uri === "flyoon://catalog-index" ? catalogCache : textCache;
+    const key = JSON.stringify(params);
+    const hit = cache.get(key);
+    if (hit) {
+      cache.delete(key);
+      if (now() < hit.expiresAt) {
+        cache.set(key, hit);
+        return hit.value;
+      }
+    }
+    if (inFlight.has(key)) return inFlight.get(key);
+
+    const pending = post(params, 512 * 1024);
+    inFlight.set(key, pending);
     try {
-      const body = await pending;
-      markdown.delete(url);
-      markdown.set(url, { body, expiresAt: now() + 60_000 });
-      if (markdown.size > 64) markdown.delete(markdown.keys().next().value);
-      return body;
+      const value = await pending;
+      cache.set(key, { value, expiresAt: now() + 60_000 });
+      if (cache.size > 64) cache.delete(cache.keys().next().value);
+      return value;
     } finally {
-      inFlight.delete(url);
+      inFlight.delete(key);
     }
   }
 
-  async function fetchBody(url, { notFound, jsonKiB = 0, auth = false }) {
-    const options = { redirect: "manual" };
-    if (auth) {
-      const { origin, pathname } = new URL(url);
-      if (!authToken || origin !== api || !/^\/api\/v1\/(?:plans|vendors\/[a-z0-9-]{1,64})$/.test(pathname)) {
-        throw new FlyoonError("Invalid authenticated Flyoon request.");
-      }
-      options.headers = { Authorization: `Bearer ${authToken}` };
+  function rejectCredential(body) {
+    if (authToken && body.includes(authToken)) throw new FlyoonError("Flyoon returned credentials in the response.");
+  }
+
+  function parseReply(body, id, uri) {
+    rejectCredential(body);
+    const reply = JSON.parse(body);
+    if (reply?.jsonrpc !== "2.0" || reply.id !== id) throw new FlyoonError("Invalid Flyoon JSON-RPC response.");
+    if (reply.error) {
+      const message = reply.error.message;
+      if (typeof message !== "string" || !message) throw new FlyoonError("Invalid Flyoon JSON-RPC error.");
+      rejectCredential(message);
+      throw new FlyoonError(message);
     }
+
+    const { result } = reply;
+    const items = uri ? result?.contents : result?.content;
+    if (!Array.isArray(items) || typeof items[0]?.text !== "string") throw new FlyoonError("Invalid Flyoon MCP response.");
+    const output = items[0].text;
+    rejectCredential(output);
+    if (result.isError) throw new FlyoonError(output || "Flyoon tool failed.");
+    if (uri !== "flyoon://catalog-index") return output;
+
+    const index = JSON.parse(output);
+    if (!Array.isArray(index?.vendors) || !Array.isArray(index.lines) || !Array.isArray(index.regions)) {
+      throw new FlyoonError("Invalid Flyoon catalog index.");
+    }
+    if (authToken) rejectCredential(JSON.stringify(index));
+    return index;
+  }
+
+  async function post(params, maxBytes, bearer) {
     const time = now();
     checkRateLimit(time);
     requestTimestamps.push(time);
-    options.signal = AbortSignal.timeout(15_000);
+    const id = nextId++;
+    const method = params.uri ? "resources/read" : "tools/call";
+    const headers = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "MCP-Protocol-Version": "2025-03-26",
+    };
+    if (bearer) headers.Authorization = `Bearer ${bearer}`;
     try {
-      const response = await fetchImpl(url, options);
+      const response = await fetchImpl(endpoint, {
+        method: "POST", headers, redirect: "manual", signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      });
       if (!response.ok) {
         response.body?.cancel().catch(() => {});
         if (response.status === 429) {
@@ -195,15 +244,12 @@ export function createFlyoonClient({
           cooldownUntil = Math.max(cooldownUntil, time + seconds * 1000);
           checkRateLimit(time, true);
         }
-        if (response.status === 401 && auth) {
-          throw new FlyoonError("Flyoon API token was rejected or expired. Generate a new read-only token at https://flyoon.io/me.");
+        if (response.status === 401 && bearer) {
+          throw new FlyoonError("Flyoon API token was rejected or expired. Generate a new read-only token at https://flyoon.io/me#api-tokens.");
         }
-        if (response.status === 404 && notFound) throw new FlyoonError(notFound);
         throw new FlyoonError(`Flyoon returned HTTP ${response.status}.`);
       }
-      const body = await readBody(response.body, jsonKiB);
-      if (auth && body.includes(authToken)) throw new FlyoonError("Flyoon returned credentials in the response.");
-      return jsonKiB ? JSON.parse(body) : body;
+      return parseReply(await readBody(response.body, maxBytes), id, params.uri);
     } catch (error) {
       if (error instanceof FlyoonError) throw error;
       const message = error instanceof SyntaxError ? "Invalid Flyoon JSON." : "Flyoon request failed or timed out.";
@@ -211,165 +257,69 @@ export function createFlyoonClient({
     }
   }
 
-  let cached;
-  let expiresAt = 0;
-  let catalogInFlight = null;
-
-  async function readCatalogIndex() {
-    if (cached && now() < expiresAt) return cached;
-    return catalogInFlight ??= loadCatalogIndex().finally(() => { catalogInFlight = null; });
-  }
-
-  async function loadCatalogIndex() {
-    const index = await request(`${api}/api/v1/catalog-index`, { jsonKiB: 512 });
-    if (!Array.isArray(index?.vendors) || !Array.isArray(index.lines) || !Array.isArray(index.regions)
-        || typeof index.generated_at !== "string" || !index.generated_at.length
-        || !Number.isSafeInteger(index.total_vendors) || index.total_vendors < 0
-        || !Number.isSafeInteger(index.total_plans) || index.total_plans < 0
-        || !index.vendors.every(v => typeof v?.slug === "string" && slugPattern.test(v.slug))
-        || ![...index.lines, ...index.regions].every(f => typeof f?.key === "string" && slugPattern.test(topicSlug(f.key)))) {
-      throw new FlyoonError("Invalid Flyoon catalog index.");
-    }
-    cached = index;
-    expiresAt = now() + 60_000;
-    return index;
-  }
-
-  function entry(row, path) {
-    const cents = row.min_monthly_usd_cents;
-    return {
-      ...row,
-      min_monthly_usd: Number.isSafeInteger(cents) ? `$${(cents / 100).toFixed(2)}` : null,
-      url: path ? web + path : null,
-      llms_url: path ? web + "/llms" + path : null,
-    };
-  }
-
-  function topic(row, placeholder) {
-    const slug = topicSlug(row.key);
-    return entry({ ...row, slug }, placeholder ? null : "/vps/" + slug);
-  }
-
   return {
     async search_vps(args = {}) {
       assertNoCredential(args);
-      const url = `${web}/.well-known/search?q=${encodeURIComponent(text(args.query, "query", 200))}`;
-      const body = await request(url);
-      if (!body.trim() || /^\s*(?:# Search results\s+)?no results\b/i.test(body)) {
-        return (body.trim() || "No results found.") + "\n\nSource: " + url;
-      }
-      return body;
+      return request({ name: "search_vps", arguments: { query: text(args.query, "query", 200) } });
     },
 
     async get_catalog_summary(args = {}) {
       assertNoCredential(args);
-      const { line, region, ownershipUnchangedOnly = false, vendorQuery, limit = 20 } = args;
-      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      const { line, region, ownershipUnchangedOnly, vendorQuery, limit } = args;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
         throw new FlyoonError("limit must be an integer from 1 to 100.");
       }
-      if (typeof ownershipUnchangedOnly !== "boolean") {
+      if (ownershipUnchangedOnly !== undefined && typeof ownershipUnchangedOnly !== "boolean") {
         throw new FlyoonError("ownershipUnchangedOnly must be a boolean.");
       }
-      const route = line === undefined ? null : topicSlug(text(line, "line", 64));
-      const area = region === undefined ? null : topicSlug(text(region, "region", 64));
-      const query = vendorQuery === undefined ? null : text(vendorQuery, "vendorQuery", 100).toLowerCase();
-      const index = await readCatalogIndex();
-      const vendors = index.vendors.filter(v => {
-        if (ownershipUnchangedOnly && v.ownership_changed !== false) return false;
-        return !query || [v.slug, v.name, v.parent_vendor_name].some(
-          field => typeof field === "string" && field.toLowerCase().includes(query)
-        );
-      });
-      return JSON.stringify({
-        source: web,
-        generated_at: index.generated_at,
-        totals: {
-          vendors: index.total_vendors,
-          active_plans: index.total_plans,
-          lines: index.lines.length,
-          regions: index.regions.length,
-        },
-        lines: index.lines.filter(f => !route || topicSlug(f.key) === route).map(row => topic(row)),
-        regions: index.regions.filter(f => !area || topicSlug(f.key) === area)
-          .map(row => topic(row, row.key === "OTHER" || row.key === "MULTI")),
-        vendors: vendors.slice(0, limit).map(v => entry(v, "/vendors/" + v.slug)),
-      }, null, 2);
+      const filters = { ownershipUnchangedOnly, limit };
+      if (line !== undefined) filters.line = text(line, "line", 64);
+      if (region !== undefined) filters.region = regionList(region);
+      if (vendorQuery !== undefined) filters.vendorQuery = text(vendorQuery, "vendorQuery", 100);
+      return request({ name: "get_catalog_summary", arguments: filters });
     },
 
     async search_plans(args = {}) {
       assertNoCredential(args);
-      const query = new URLSearchParams({ limit: authToken ? 20 : 10, offset: 0 });
+      const query = {};
       for (const [name, value] of Object.entries(args)) {
         if (value === undefined) continue;
         if (!Object.hasOwn(planProperties, name)) throw new FlyoonError("Unknown search_plans filter.");
-        query.set(name, planValue(name, value));
+        query[name] = planValue(name, value);
       }
       if (args.min_price_usd > args.max_price_usd) {
         throw new FlyoonError("min_price_usd must not exceed max_price_usd.");
       }
       if (!authToken && args.offset > 0) {
-        throw new FlyoonError("Pagination (offset > 0) requires a read-only FLYOON_API_TOKEN from https://flyoon.io/me. Set FLYOON_API_TOKEN to bypass the 10-item guest preview cap.");
+        throw new FlyoonError("Pagination (offset > 0) requires a read-only FLYOON_API_TOKEN from https://flyoon.io/me#api-tokens. Set FLYOON_API_TOKEN to bypass the 10-item guest preview cap.");
       }
-      const authenticated = Boolean(authToken);
-      const data = await request(`${api}/api/v1/plans?${query}`, { auth: authenticated, jsonKiB: 1024 });
-      if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.total) || data.total < 0
-          || !Number.isSafeInteger(data.offset) || data.offset < 0 || !Number.isSafeInteger(data.limit) || data.limit < 1
-          || (data.guest_cap !== null && (authenticated || !Number.isSafeInteger(data.guest_cap) || data.guest_cap <= 0))
-          || !data.items.every(item => item && typeof item === "object" && !Array.isArray(item)
-            && typeof item.vendor_slug === "string" && slugPattern.test(item.vendor_slug))) {
-        throw new FlyoonError("Invalid Flyoon plans response.");
-      }
-      const nextOffset = data.offset + data.items.length;
-      const result = {
-        source: web, authenticated, total: data.total, limit: data.limit, offset: data.offset,
-        guest_cap: data.guest_cap,
-        has_more: data.items.length > 0 && nextOffset < data.total && nextOffset <= planProperties.offset.maximum,
-        items: data.items.map(item => ({ ...item, vendor_url: `${web}/vendors/${item.vendor_slug}` })),
-      };
-      if (!authenticated && (data.guest_cap || data.total > data.items.length)) {
-        result.note = "Guest preview mode is capped at 10 results (offset 0). Set FLYOON_API_TOKEN (read-only token from https://flyoon.io/me) for full pagination up to 100 plans per request.";
-      }
-      return JSON.stringify(result, null, 2);
+      return request({ name: "search_plans", arguments: query });
     },
 
     async get_vendor_profile(args = {}) {
       assertNoCredential(args);
-      const vendor = slugOf(args.slug);
+      const slug = slugOf(args.slug);
       const { full = false } = args;
       if (typeof full !== "boolean") throw new FlyoonError("full must be a boolean.");
-      const notFound = `Vendor slug "${vendor}" not found. Call get_catalog_summary to list valid vendor slugs.`;
-      if (!full) return request(`${web}/llms/vendors/${vendor}`, { notFound });
-      if (!authToken) {
-        throw new FlyoonError("full=true requires a read-only FLYOON_API_TOKEN from https://flyoon.io/me to bypass the 10-plan/10-review preview cap. Omit full for the public Markdown dossier.");
+      if (full && !authToken) {
+        throw new FlyoonError("full=true requires a read-only FLYOON_API_TOKEN from https://flyoon.io/me#api-tokens. Omit full for the public Markdown dossier.");
       }
-      const data = await request(`${api}/api/v1/vendors/${vendor}`, { auth: true, jsonKiB: 2048, notFound });
-      if (data?.guest_cap !== null || data.vendor?.slug !== vendor
-          || !Array.isArray(data.plans) || !Array.isArray(data.events) || !Array.isArray(data.reviews)) {
-        throw new FlyoonError("Invalid Flyoon vendor response.");
-      }
-      return JSON.stringify({ ...data, source: web, authenticated: true, url: `${web}/vendors/${vendor}` }, null, 2);
+      return request({ name: "get_vendor_profile", arguments: full ? { slug, full } : { slug } });
     },
 
     async get_topic_guide(args = {}) {
       assertNoCredential(args);
-      const topic = slugOf(args.slug);
-      return request(`${web}/llms/vps/${topic}`, {
-        notFound: `Topic slug "${topic}" not found. Check flyoon://llms.txt or get_catalog_summary.`,
-      });
+      return request({ name: "get_topic_guide", arguments: { slug: slugOf(args.slug) } });
     },
 
     async compare_vendors(args = {}) {
       assertNoCredential(args);
-      const a = slugOf(args.vendorA);
-      const b = slugOf(args.vendorB);
-      if (a === b) throw new FlyoonError("Provide two distinct vendor slugs.");
-      const pair = [a, b].sort().join("-vs-");
-      return request(`${web}/llms/compare/${pair}`, {
-        notFound: `Comparison "${pair}" not found. Check both vendor slugs with get_catalog_summary.`,
-      });
+      const [vendorA, vendorB] = [slugOf(args.vendorA), slugOf(args.vendorB)].sort();
+      if (vendorA === vendorB) throw new FlyoonError("Provide two distinct vendor slugs.");
+      return request({ name: "compare_vendors", arguments: { vendorA, vendorB } });
     },
 
-    readLlmsIndex: () => request(web + "/llms.txt"),
-    readCatalogIndex,
+    readLlmsIndex: () => request({ uri: "flyoon://llms.txt" }),
+    readCatalogIndex: () => request({ uri: "flyoon://catalog-index" }),
   };
 }
