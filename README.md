@@ -159,3 +159,5 @@ Browse the hosted connector's tools and endpoint health on the [Flyoon MCP Glama
 
 [![Flyoon MCP connector](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.flyoon-io/flyoon-mcp)
 [![flyoon-mcp MCP server](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp/badges/score.svg)](https://glama.ai/mcp/servers/flyoon-io/flyoon-mcp)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-flyoon-io-flyoon-mcp-1a438849/badge.svg)](https://www.tensorblock.co/mcp/servers/github-flyoon-io-flyoon-mcp-1a438849)
+
